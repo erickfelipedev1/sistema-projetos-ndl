@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     supabase.from("v_etapas_atuais").select("atrasada").contains("responsaveis", [user.id]),
     supabase.rpc("chat_conversas"),
     supabase.from("mensagens").select("id", { count: "exact", head: true }).eq("demanda_para", user.id).eq("demanda_status", "aberta"),
-    supabase.from("v_etapas_atuais").select("nome,responsaveis").in("nome", ["Distribuição", "Projeto (Flex / Premium / Full)"]),
+    supabase.from("v_etapas_atuais").select("nome,responsaveis").in("nome", ["Distribuição", "Sourcing"]),
   ]);
   const aguardandoSourcing = ((projetosAtuais ?? []) as { nome: string; responsaveis: string[] }[]).filter((p) => p.nome === "Distribuição" || p.responsaveis.length !== 1).length;
   if (perfil?.trocar_senha) redirect("/trocar-senha");

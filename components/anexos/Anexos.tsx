@@ -28,7 +28,7 @@ function nomeSeguro(nome: string) {
 }
 
 /** envia arquivos gerais para um processo (usado ao criar o processo); devolve os nomes que falharam */
-export async function enviarArquivosProcesso(processoId: string, arquivos: File[], eventoId?: number): Promise<string[]> {
+export async function enviarArquivosProcesso(processoId: string, arquivos: File[], eventoId?: number, categoria?: string): Promise<string[]> {
   const supabase = createClient();
   const falhas: string[] = [];
   for (const f of arquivos) {
@@ -39,6 +39,7 @@ export async function enviarArquivosProcesso(processoId: string, arquivos: File[
       const { error } = await supabase.from("anexos").insert({
         processo_id: processoId, processo_etapa_id: null, cliente_id: null, evento_id: eventoId ?? null,
         nome: f.name, caminho, tamanho: f.size, tipo_mime: f.type || null,
+        ...(categoria ? { categoria } : {}),
       });
       if (error) {
         await supabase.storage.from("anexos").remove([caminho]);

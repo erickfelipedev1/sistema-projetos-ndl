@@ -10,7 +10,7 @@ export default async function NovoProcesso({ searchParams }: { searchParams: Pro
   const { supabase, etapas, mapaPerfis, feriados, hoje } = await base();
   const [{ data: itens }, { data: clientes }] = await Promise.all([
     supabase.from("checklist_modelo").select("etapa_id,condicao,planos").eq("ativo", true),
-    supabase.from("clientes").select("id,nome,contato").order("nome"),
+    supabase.from("clientes").select("id,nome,contato,cnpj,email").order("nome"),
   ]);
   const ativas = etapas.filter((e) => e.ativo);
   return (

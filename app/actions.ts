@@ -18,6 +18,14 @@ async function exigirAdmin(supabase: Awaited<ReturnType<typeof createClient>>, m
   if (data !== true) falhou(msg);
 }
 
+/** dados da solicitação do cliente (o que antes vinha por e-mail para Projetos) */
+function dadosSolicitacao(fd: FormData) {
+  return {
+    produtos: txt(fd, "produtos"), cnpj: txt(fd, "cnpj"), endereco: txt(fd, "endereco"), email: txt(fd, "email"),
+    data_inicio: txt(fd, "data_inicio"), data_entrega: txt(fd, "data_entrega"),
+  };
+}
+
 export async function criarProcesso(fd: FormData) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("criar_processo_completo", {
@@ -28,6 +36,7 @@ export async function criarProcesso(fd: FormData) {
     p_cliente_id: txt(fd, "cliente_id") || null,
     p_contato: txt(fd, "contato") || null,
     p_gerenciamento: txt(fd, "gerenciamento") || null,
+    p_dados: dadosSolicitacao(fd),
   });
   if (error) falhou(error.message);
   revalidatePath("/", "layout");
@@ -44,6 +53,7 @@ export async function criarProcessoComId(fd: FormData): Promise<{ ok: true; id: 
     p_cliente_id: txt(fd, "cliente_id") || null,
     p_contato: txt(fd, "contato") || null,
     p_gerenciamento: txt(fd, "gerenciamento") || null,
+    p_dados: dadosSolicitacao(fd),
   });
   if (error) return { ok: false, erro: error.message };
   revalidatePath("/", "layout");
@@ -131,6 +141,12 @@ export async function editarProcesso(fd: FormData) {
       certificacao: fd.get("certificacao") === "on",
       contato: txt(fd, "contato") || null,
       gerenciamento: txt(fd, "gerenciamento") || null,
+      produtos: txt(fd, "produtos") || null,
+      cnpj: txt(fd, "cnpj") || null,
+      endereco: txt(fd, "endereco") || null,
+      email: txt(fd, "email") || null,
+      data_inicio: txt(fd, "data_inicio") || null,
+      data_entrega: txt(fd, "data_entrega") || null,
     })
     .eq("id", id);
   if (error) falhou(error.message);

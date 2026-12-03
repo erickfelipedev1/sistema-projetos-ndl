@@ -53,7 +53,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
       <PageHeader titulo="E-mails" subtitulo="Biblioteca de modelos. Escolha um processo para preencher os dados automaticamente." />
       <Tabs ativo={cat} className="mb-4 overflow-x-auto" itens={[
         { chave: "todos", rotulo: "Todos", href: href({ cat: undefined, modelo: undefined }), contagem: modelos.length },
-        ...cats.map((e) => ({ chave: String(e.id), rotulo: e.area === "Projetos" && e.nome.startsWith("Projeto") ? "Projeto" : nomeCurto(e.nome), href: href({ cat: String(e.id), modelo: undefined }), contagem: modelos.filter((m) => m.etapa_id === e.id).length })),
+        ...cats.map((e) => ({ chave: String(e.id), rotulo: nomeCurto(e.nome), href: href({ cat: String(e.id), modelo: undefined }), contagem: modelos.filter((m) => m.etapa_id === e.id).length })),
       ]} />
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)_260px] lg:grid-cols-[300px_minmax(0,1fr)]">

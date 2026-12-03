@@ -13,7 +13,7 @@ import Avatar from "@/components/ui/Avatar";
 
 type EtapaW = { id: number; ordem: number; nome: string; area: string; tipo: string; prazo: number | null; flex: number | null; full: number | null; premium: number | null; simulacao?: number | null; cert: number | null; responsaveis: string[]; label: string | null };
 
-const PASSOS = ["Cliente", "Configuração", "Responsáveis", "Revisão"];
+const PASSOS = ["Solicitação", "Configuração", "Responsáveis", "Revisão"];
 
 function prazoDe(e: EtapaW, plano: string, cert: boolean) {
   if (cert && e.cert != null) return e.cert;
@@ -34,7 +34,7 @@ function Opcao({ nome, valor, atual, onChange, titulo, sub }: { nome: string; va
   );
 }
 
-type ClienteW = { id: string; nome: string; contato: string | null };
+type ClienteW = { id: string; nome: string; contato: string | null; cnpj?: string | null; email?: string | null };
 
 export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clientes, clienteInicial }: {
   etapas: EtapaW[]; itens: { etapa_id: number; condicao: string | null; planos?: string[] | null }[]; feriados: string[]; hoje: string; clientes: ClienteW[]; clienteInicial?: string;
@@ -47,7 +47,19 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
   const chave = (t: string) => t.trim().toLowerCase();
   const clienteSel = clientes.find((c) => chave(c.nome) === chave(empresa));
   const filtrados = clientes.filter((c) => !empresa.trim() || c.nome.toLowerCase().includes(chave(empresa))).slice(0, 8);
-  const escolher = (c: ClienteW) => { setEmpresa(c.nome); if (!contato && c.contato) setContato(c.contato); setSugestoes(false); };
+  const [cnpj, setCnpj] = useState(inicial?.cnpj ?? "");
+  const [email, setEmail] = useState(inicial?.email ?? "");
+  const [endereco, setEndereco] = useState("");
+  const [produtos, setProdutos] = useState("");
+  const [dataInicio, setDataInicio] = useState(hoje);
+  const [dataEntrega, setDataEntrega] = useState("");
+  const escolher = (c: ClienteW) => {
+    setEmpresa(c.nome);
+    if (!contato && c.contato) setContato(c.contato);
+    if (!cnpj && c.cnpj) setCnpj(c.cnpj);
+    if (!email && c.email) setEmail(c.email);
+    setSugestoes(false);
+  };
   const [descricao, setDescricao] = useState("");
   const [plano, setPlano] = useState("Full");
   const [cert, setCert] = useState("nao");
@@ -74,26 +86,26 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
     setCriando(true);
     const r = await criarProcessoComId(new FormData(ev.currentTarget));
     if (!r.ok) { setCriando(false); return setErro(r.erro); }
-    const falhas = arquivos.length ? await enviarArquivosProcesso(r.id, arquivos) : [];
+    const falhas = arquivos.length ? await enviarArquivosProcesso(r.id, arquivos, undefined, "solicitacao") : [];
     if (falhas.length) {
       setCriadoId(r.id);
       setCriando(false);
-      return setErro(`Processo criado, mas não foi possível enviar: ${falhas.join(", ")}. Abra o processo e anexe pela aba Anexos.`);
+      return setErro(`Processo criado, mas não foi possível enviar: ${falhas.join(", ")}. Abra o processo e anexe na aba Segmentos.`);
     }
     router.push(`/processos/${r.id}`);
   }
 
   const fer = useMemo(() => new Set(feriados), [feriados]);
   const calc = useMemo(() => {
-    let data = hoje;
+    let data = dataInicio || hoje;
     const linhas = etapas.filter((e) => e.tipo !== "final").map((e) => {
       const p = prazoDe(e, plano, cert === "sim") ?? 0;
       data = addDiasUteis(data, p, fer);
       return { ...e, p, ate: data };
     });
     const tarefas = itens.filter((i) => etapas.some((e) => e.id === i.etapa_id) && (!i.condicao || i.condicao === ger) && (!i.planos || i.planos.includes(plano))).length;
-    return { linhas, previsao: data, total: diasUteisEntre(hoje, data, fer), tarefas };
-  }, [etapas, plano, cert, ger, itens, hoje, fer]);
+    return { linhas, previsao: data, total: diasUteisEntre(dataInicio || hoje, data, fer), tarefas };
+  }, [etapas, plano, cert, ger, itens, hoje, fer, dataInicio]);
 
   const porArea = useMemo(() => {
     const m = new Map<string, { pessoas: string[]; etapas: string[] }>();
@@ -138,12 +150,18 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
           <input type="hidden" name="plano" value={plano} />
           {cert === "sim" && <input type="hidden" name="certificacao" value="on" />}
           <input type="hidden" name="gerenciamento" value={ger} />
+          <input type="hidden" name="cnpj" value={cnpj} />
+          <input type="hidden" name="email" value={email} />
+          <input type="hidden" name="endereco" value={endereco} />
+          <input type="hidden" name="produtos" value={produtos} />
+          <input type="hidden" name="data_inicio" value={dataInicio} />
+          <input type="hidden" name="data_entrega" value={dataEntrega} />
 
           {passo === 0 && (
             <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2"><h2 className="text-[15px] font-semibold">Cliente</h2><p className="text-xs text-muted">Quem é o cliente deste processo.</p></div>
+              <div className="sm:col-span-2"><h2 className="text-[15px] font-semibold">Solicitação do cliente</h2><p className="text-xs text-muted">Tudo o que antes vinha por e-mail para Projetos. Fica na aba Dados do processo.</p></div>
               <div className="relative">
-                <label className="label" htmlFor="empresa">Cliente (empresa) *</label>
+                <label className="label" htmlFor="empresa">Nome da empresa *</label>
                 <input id="empresa" className="input" value={empresa} autoComplete="off" autoFocus placeholder="Buscar cliente ou digitar um novo"
                   role="combobox" aria-expanded={sugestoes} aria-controls="lista-clientes"
                   onChange={(e) => { setEmpresa(e.target.value); setSugestoes(true); }}
@@ -167,15 +185,21 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
                     : <span className="inline-flex items-center gap-1 text-primary-2"><Plus size={12} /> Novo cliente — será cadastrado ao criar</span>}
                 </p>
               </div>
-              <div><label className="label" htmlFor="contato">Contato no cliente</label><input id="contato" className="input" value={contato} onChange={(e) => setContato(e.target.value)} placeholder="Nome da pessoa" /></div>
-              <div className="sm:col-span-2"><label className="label" htmlFor="desc">Descrição / referência</label><textarea id="desc" rows={3} className="textarea" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: container 40HC, origem Xangai" /></div>
+              <div><label className="label" htmlFor="contato">Nome do cliente</label><input id="contato" className="input" value={contato} onChange={(e) => setContato(e.target.value)} placeholder="Pessoa de contato" /></div>
+              <div><label className="label" htmlFor="cnpj">CNPJ</label><input id="cnpj" className="input" value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" /></div>
+              <div><label className="label" htmlFor="email">E-mail</label><input id="email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+              <div className="sm:col-span-2"><label className="label" htmlFor="endereco">Endereço</label><input id="endereco" className="input" value={endereco} onChange={(e) => setEndereco(e.target.value)} /></div>
+              <div className="sm:col-span-2"><label className="label" htmlFor="produtos">Produtos</label><textarea id="produtos" rows={2} className="textarea" value={produtos} onChange={(e) => setProdutos(e.target.value)} placeholder="O que o cliente quer importar" /></div>
+              <div><label className="label" htmlFor="dini">Data de início</label><input id="dini" type="date" className="input" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} /></div>
+              <div><label className="label" htmlFor="dent">Data de entrega</label><input id="dent" type="date" className="input" value={dataEntrega} onChange={(e) => setDataEntrega(e.target.value)} /><p className="mt-1 text-[11px] text-muted">A combinada com o cliente, se houver.</p></div>
+              <div className="sm:col-span-2"><label className="label" htmlFor="desc">Observações</label><textarea id="desc" rows={3} className="textarea" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: container 40HC, origem Xangai" /></div>
               <div className="sm:col-span-2">
-                <label className="label">Fotos e documentos</label>
+                <label className="label">Documento de solicitação do cliente</label>
                 <input ref={inputArquivos} type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.zip" className="hidden" onChange={(e) => adicionarArquivos(e.target.files)} />
                 <div className="rounded-md border border-dashed border-line bg-sunken px-3 py-3"
                   onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); adicionarArquivos(e.dataTransfer.files); }}>
                   <button type="button" className="btn-ghost h-8 text-xs" onClick={() => inputArquivos.current?.click()}><Paperclip size={14} /> Anexar fotos ou documentos</button>
-                  <span className="ml-2 text-[11.5px] text-muted">ou arraste aqui · até {LIMITE_MB} MB por arquivo · ficam na aba Anexos do processo</span>
+                  <span className="ml-2 text-[11.5px] text-muted">ou arraste aqui · até {LIMITE_MB} MB por arquivo · ficam na aba Segmentos do processo</span>
                   {arquivos.length > 0 && (
                     <ul className="mt-2.5 space-y-1">
                       {arquivos.map((f, i) => (
@@ -201,16 +225,18 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {etapas.some((e) => e.flex != null) ? ["Flex", "Full", "Premium", "Simulação"].map((p) => {
                     const e = etapas.find((x) => x.flex != null)!;
+                    const sim = etapas.find((x) => x.nome === "Simulação");
+                    const forn = p === "Flex" ? "2 fornecedores" : p === "Full" ? "3 fornecedores" : p === "Premium" ? "2 por segmento" : "";
                     return <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p === "Simulação" ? "Simulação" : `Sourcing ${p}`}
-                      sub={p === "Simulação" ? `Sem sourcing · ${prazoDe(e, p, false)} dias úteis` : `Projeto em ${prazoDe(e, p, false)} dias úteis`} />;
+                      sub={p === "Simulação" ? `Sem sourcing · só a simulação (${sim ? prazoDe(sim, p, false) : "—"} d.u.)` : `${forn} · sourcing em ${prazoDe(e, p, false)} d.u.`} />;
                   }) : ["Flex", "Full", "Premium", "Simulação"].map((p) => <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p} />)}
                 </div>
               </fieldset>
               <fieldset>
                 <legend className="label">Certificação</legend>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Opcao nome="cert_r" valor="nao" atual={cert} onChange={setCert} titulo="Não" sub="Cotação de frete internacional em 1 dia útil" />
-                  <Opcao nome="cert_r" valor="sim" atual={cert} onChange={setCert} titulo="Sim" sub="Cotação de frete internacional em 2 dias úteis" />
+                  <Opcao nome="cert_r" valor="nao" atual={cert} onChange={setCert} titulo="Não" />
+                  <Opcao nome="cert_r" valor="sim" atual={cert} onChange={setCert} titulo="Sim" sub="Produto precisa de certificação" />
                 </div>
               </fieldset>
               <fieldset>
@@ -246,10 +272,11 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
 
           {passo === 3 && (
             <div className="space-y-4">
-              <div><h2 className="text-[15px] font-semibold">Revisão</h2><p className="text-xs text-muted">Confira antes de criar. A primeira etapa começa hoje.</p></div>
+              <div><h2 className="text-[15px] font-semibold">Revisão</h2><p className="text-xs text-muted">Confira antes de criar. A primeira etapa (Distribuição) começa hoje.</p></div>
               <dl className="grid gap-x-6 gap-y-2 rounded-md border border-line px-4 py-3 text-[13px] sm:grid-cols-2">
-                {[["Cliente", `${empresa || "—"}${empresa && !clienteSel ? " (novo)" : ""}`], ["Contato", contato || "—"], ["Plano", plano], ["Certificação", cert === "sim" ? "Sim" : "Não"],
-                  ["Tipo de ordem", ger === "ntl" ? "Gerenciamento NTL" : ger === "proprio" ? "Próprio NLG" : "Definir depois"], ["Descrição", descricao || "—"], ["Arquivos", arquivos.length ? `${arquivos.length} arquivo${arquivos.length > 1 ? "s" : ""} (vão para a aba Anexos)` : "—"]].map(([k, v]) => (
+                {[["Empresa", `${empresa || "—"}${empresa && !clienteSel ? " (novo)" : ""}`], ["Nome do cliente", contato || "—"], ["CNPJ", cnpj || "—"], ["E-mail", email || "—"], ["Produtos", produtos || "—"],
+                  ["Início", dataBR(dataInicio)], ["Entrega", dataEntrega ? dataBR(dataEntrega) : "—"], ["Plano", plano], ["Certificação", cert === "sim" ? "Sim" : "Não"],
+                  ["Tipo de ordem", ger === "ntl" ? "Gerenciamento NTL" : ger === "proprio" ? "Próprio NLG" : "Definir depois"], ["Observações", descricao || "—"], ["Arquivos", arquivos.length ? `${arquivos.length} arquivo${arquivos.length > 1 ? "s" : ""} (vão para a aba Segmentos)` : "—"]].map(([k, v]) => (
                   <div key={k} className="grid grid-cols-[110px_1fr]"><dt className="text-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
                 ))}
               </dl>
@@ -289,14 +316,14 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
       <aside className="card h-fit xl:sticky xl:top-[72px]">
         <div className="card-header"><h2 className="card-title">Resumo do processo</h2></div>
         <dl className="divide-y divide-line text-[13px]">
-          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Início</dt><dd className="num text-ink">{dataBR(hoje)}</dd></div>
-          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Previsão de chegada</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
+          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Início</dt><dd className="num text-ink">{dataBR(dataInicio || hoje)}</dd></div>
+          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Previsão de término</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Duração prevista</dt><dd className="num text-ink">{calc.total} dias úteis</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Etapas</dt><dd className="num text-ink">{etapas.length}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Responsáveis</dt><dd className="num text-ink">{new Set(etapas.flatMap((e) => e.responsaveis)).size}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Tarefas de checklist</dt><dd className="num text-ink">{calc.tarefas}{!ger && <span className="text-subtle"> + pós-fechamento</span>}</dd></div>
         </dl>
-        <p className="border-t border-line px-4 py-3 text-[11.5px] text-muted">Previsão com os prazos padrão, em dias úteis. A Viagem pode ser ajustada depois pela data de chegada.</p>
+        <p className="border-t border-line px-4 py-3 text-[11.5px] text-muted">Previsão com os prazos padrão, em dias úteis, da data de início até o fim do Handover.</p>
       </aside>
     </div>
   );

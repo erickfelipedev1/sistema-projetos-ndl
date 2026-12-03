@@ -98,6 +98,12 @@ export type Processo = {
   motivo_encerramento?: string | null;
   recotacoes?: number;
   ultima_recotacao_em?: string | null;
+  produtos?: string | null;
+  cnpj?: string | null;
+  endereco?: string | null;
+  email?: string | null;
+  data_inicio?: string | null;
+  data_entrega?: string | null;
 };
 
 export type Segmento = {

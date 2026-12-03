@@ -63,11 +63,11 @@ const CURTOS: Record<string, string> = {
   "Apresentação / Montagem do projeto (planilha)": "Apresentação",
   "Onboarding": "Onboarding",
   "Distribuição": "Distribuição",
-  "Projeto (Flex / Premium / Full)": "Projeto",
+  "Projeto (Flex / Premium / Full)": "Sourcing",
   "Estimativa de custo": "Estimativa",
-  "Apresentação da simulação": "Apres. simulação",
-  "Apresentação da estimativa": "Apres. simulação",
-  "Processo / Ordem / Pagamento": "CX · Ordem",
+  "Apresentação da simulação": "Simulação",
+  "Apresentação da estimativa": "Simulação",
+  "Processo / Ordem / Pagamento": "Handover",
   "Booking + Coleta + Estufagem": "Booking",
 };
 export function nomeCurto(nome: string) {

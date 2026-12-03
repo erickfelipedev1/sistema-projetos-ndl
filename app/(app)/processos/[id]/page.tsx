@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw } from "lucide-react";
 import { base, previsaoChegada, duracaoUteis } from "@/lib/dados";
-import type { Anexo, ChecklistItem, ClienteRadar, EmailModelo, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento } from "@/lib/types";
+import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
 import FornecedoresProcesso from "@/components/processos/FornecedoresProcesso";
-import { dataBR, dataHoraBR, nomeExibicao, nomesResponsaveis, preencherModelo, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
+import { dataBR, dataHoraBR, nomeExibicao, nomesResponsaveis, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
 import { normaliza } from "@/lib/login";
 import { diasUteisEntre, paraDataBR } from "@/lib/diasUteis";
 import { du, limparPasso, nomeCurto, prazoTexto, statusPrazo } from "@/lib/status";
@@ -22,10 +22,9 @@ import ListaComentarios, { type ComentarioView } from "@/components/processos/Li
 import ProcessTimeline, { estadoDe } from "@/components/processos/ProcessTimeline";
 import { PlanoTag } from "@/components/processos/ProcessCard";
 import Checklist from "@/components/Checklist";
-import EmailModelos from "@/components/EmailModelos";
 import CobrancaForm from "@/components/processos/CobrancaForm";
 import { Hourglass } from "lucide-react";
-import Anexos, { AnexarBotao, type GrupoAnexos } from "@/components/anexos/Anexos";
+import Anexos, { type GrupoAnexos } from "@/components/anexos/Anexos";
 import { podeEditarEtapa, podeMarcarItem, responsaveisDoItem } from "@/lib/permissoes";
 import { CircleStop, Lock, Pause, Play, RefreshCcw as Recotar } from "lucide-react";
 import {
@@ -37,15 +36,14 @@ export const dynamic = "force-dynamic";
 export default async function DetalheProcesso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; etapa?: string; erro?: string }> }) {
   const { id } = await params;
   const { tab: tabParam = "checklist", etapa: etapaParam, erro } = await searchParams;
-  const tab = tabParam === "anexos" ? "documentos" : tabParam;   // a aba Anexos virou Documentos
+  const tab = tabParam === "anexos" ? "documentos" : tabParam === "emails" ? "checklist" : tabParam;   // Anexos virou Documentos; E-mails saiu
   const { supabase, user, perfis, mapaPerfis, feriados, hoje } = await base();
 
-  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: emailsData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }] = await Promise.all([
+  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
     supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem"),
     supabase.from("processo_eventos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
     supabase.from("processo_checklist").select("*, processo_etapas!inner(processo_id)").eq("processo_etapas.processo_id", id).order("ordem"),
-    supabase.from("email_modelos").select("*").eq("ativo", true).order("ordem"),
     supabase.from("anexos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
     supabase.from("clientes").select("id,nome").order("nome"),
     supabase.from("checklist_modelo").select("id,responsaveis,responsaveis_label"),
@@ -112,14 +110,6 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     }
   }
 
-  const meuNome = perfis.find((pf) => pf.id === user.id)?.nome ?? null;
-  const vars = { empresa: p.cliente, contato: p.contato, plano: p.plano, meu_nome: meuNome, codigo: p.codigo, gerenciamento: p.gerenciamento };
-  const nomeEtapaPorId = new Map(etapas.filter((e) => e.etapa_id).map((e) => [e.etapa_id as number, e.nome]));
-  const emails = ((emailsData ?? []) as EmailModelo[])
-    .filter((m) => !m.condicao || m.condicao === p.gerenciamento)
-    .map((m) => ({ id: m.id, etapa_id: m.etapa_id, titulo: m.titulo, para: m.para, assunto: preencherModelo(m.assunto ?? "", vars), corpo: preencherModelo(m.corpo, vars), etapa: m.etapa_id ? nomeEtapaPorId.get(m.etapa_id) ?? null : null }));
-  const emailsAtual = atual ? emails.filter((m) => m.etapa_id === atual.etapa_id) : [];
-  const emailsVista = etapaVista ? emails.filter((m) => m.etapa_id === etapaVista.etapa_id) : [];
   const comentarios = eventos.filter((e) => e.tipo === "comentario");
   const anexos = (anexosData ?? []) as Anexo[];
   // anexos enviados junto com comentários: links assinados (bucket privado) só quando a aba está aberta
@@ -139,6 +129,12 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     anexos: anexos.filter((a) => a.evento_id === c.id).map((a) => ({ id: a.id, nome: a.nome, tamanho: a.tamanho, tipo_mime: a.tipo_mime, url: urlsAnexos.get(a.caminho) ?? null })),
   }));
   const anexosAtual = atual ? anexos.filter((a) => a.processo_etapa_id === atual.id) : [];
+  const anexosSolicitacao = anexos.filter((a) => a.categoria === "solicitacao");
+  // a aba Documentos saiu (arquivos vão nos comentários): só aparece se o processo tiver arquivos antigos soltos
+  const anexosAntigos = anexos.filter((a) => !a.evento_id && !a.processo_fornecedor_id && a.categoria !== "solicitacao" && a.categoria !== "radar");
+  const inicioProj = p.data_inicio ?? paraDataBR(p.created_at);
+  const fimProj = p.status === "concluido" ? (p.concluido_em ? paraDataBR(p.concluido_em) : null) : previsao;
+  const totalProj = fimProj ? diasUteisEntre(inicioProj, fimProj, feriados) : null;
   const fornecedoresProc = (fornecedoresData ?? []) as ProcessoFornecedor[];
   type ComRadar = { cliente_radar: ClienteRadar | ClienteRadar[] | null };
   const cliRel = (radarData as { clientes: ComRadar | ComRadar[] | null } | null)?.clientes;
@@ -189,7 +185,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               {p.gerenciamento && <span className="chip border border-line bg-surface text-muted">{GERENCIAMENTO_LABEL[p.gerenciamento]}</span>}
               {!p.gerenciamento && p.status === "ativo" && <span className="chip bg-warn-soft text-warn-ink">Tipo de ordem não definido</span>}
               {(p.recotacoes ?? 0) > 0 && (
-                <span className="chip bg-primary-soft text-primary" title="Data em que o processo voltou para Projeto">
+                <span className="chip bg-primary-soft text-primary" title="Data em que o processo voltou para o Sourcing">
                   <Recotar size={11} /> Recotação {p.recotacoes} · {dataBR(p.ultima_recotacao_em)}
                 </span>
               )}
@@ -208,12 +204,12 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 </form>
               </Modal>
             )}
-            {p.status === "ativo" && (atual?.nome === "Apresentação da simulação" || atual?.nome === "Apresentação da estimativa") && podeAtual && (
-              <Modal rotulo={<><Recotar size={14} /> Recotar</>} botaoClasse="btn-primary" titulo="Recotar este processo" descricao="O cliente vai cotar de novo: o processo volta para Projeto, com o checklist desmarcado e novo prazo contado a partir de hoje. A data da recotação fica registrada.">
+            {p.status === "ativo" && atual?.nome === "Simulação" && p.plano !== "Simulação" && podeAtual && (
+              <Modal rotulo={<><Recotar size={14} /> Recotar</>} botaoClasse="btn-primary" titulo="Recotar este processo" descricao="O cliente vai cotar de novo: o processo volta para o Sourcing, com o checklist do Sourcing e da Simulação desmarcado e novo prazo contado a partir de hoje. A data da recotação fica registrada.">
                 <form action={recotarProcesso} className="space-y-3">
                   <input type="hidden" name="processo_id" value={p.id} />
                   <div><label className="label">Motivo / o que o cliente pediu</label><input name="motivo" className="input" placeholder="Ex.: nova quantidade, outro fornecedor" /></div>
-                  <div className="flex justify-end"><SubmitButton>Recotar e voltar para Projeto</SubmitButton></div>
+                  <div className="flex justify-end"><SubmitButton>Recotar e voltar para o Sourcing</SubmitButton></div>
                 </form>
               </Modal>
             )}
@@ -309,9 +305,13 @@ export default async function DetalheProcesso({ params, searchParams }: { params
           ) : <p className="mt-1 text-[13px] text-muted">{p.status === "concluido" ? "Processo finalizado" : "—"}</p>}
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted">{p.status === "concluido" ? "Chegou em" : "Previsão de chegada"}</p>
-          <p className="num mt-1 text-[18px] leading-tight font-semibold text-ink">{p.status === "concluido" ? dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null) : dataBR(previsao)}</p>
-          {previsao && <p className="text-xs text-muted">em {du(diasUteisEntre(hoje, previsao, feriados))}</p>}
+          <p className="text-[11px] font-medium text-muted">Início → {p.status === "concluido" ? "término" : "previsão de término"}</p>
+          <p className="num mt-1 text-[16px] leading-tight font-semibold text-ink">{dataBR(inicioProj)} <span className="font-normal text-subtle">→</span> {dataBR(fimProj)}</p>
+          <p className="text-xs text-muted">
+            {totalProj != null ? `${du(totalProj)} no total` : "—"}
+            {p.status === "ativo" && previsao ? ` · faltam ${du(diasUteisEntre(hoje, previsao, feriados))}` : ""}
+          </p>
+          {p.data_entrega && <p className="text-xs text-muted">Entrega combinada: <span className="num text-ink">{dataBR(p.data_entrega)}</span></p>}
         </div>
         <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">Status</p>
@@ -326,7 +326,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
           const n = e.responsaveis.map((r) => mapaPerfis.get(r)?.nome).filter(Boolean);
           return n.length ? n.join(" / ") : e.responsaveis_label ?? "—";
         }} />
-        <p className="mt-1 text-center text-[11px] text-muted">Clique numa etapa para ver o checklist e os e-mails dela.</p>
+        <p className="mt-1 text-center text-[11px] text-muted">Clique numa etapa para ver o checklist dela.</p>
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -393,8 +393,8 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                       {(perfis.some((pf) => pf.cargo && normaliza(pf.cargo) === "projetos") ? perfis.filter((pf) => pf.cargo && normaliza(pf.cargo) === "projetos") : perfis)
                         .map((pf) => <option key={pf.id} value={pf.id}>{nomeExibicao(pf.nome ?? pf.email)}</option>)}
                     </select>
-                    <SubmitButton className="btn-primary h-8 text-xs" pendente="Direcionando…">Direcionar e iniciar o Projeto <ArrowRight size={13} /></SubmitButton>
-                    <p className="w-full text-[11px] text-subtle">Gabriella ou Giovanna: sourcing (Premium, Full ou Flex) · Alycia: simulação.</p>
+                    <SubmitButton className="btn-primary h-8 text-xs" pendente="Direcionando…">{p.plano === "Simulação" ? "Direcionar e iniciar a Simulação" : "Direcionar e iniciar o Sourcing"} <ArrowRight size={13} /></SubmitButton>
+                    <p className="w-full text-[11px] text-subtle">Gabriella ou Giovanna: sourcing (Premium, Full ou Flex) · Alycia: plano Simulação (vai direto para a Simulação).</p>
                   </form>
                 )}
                 {podeAtual && (<>
@@ -432,10 +432,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   </form>
                 </Modal>
                 </>)}
-                <AnexarBotao destino={{ processo_id: p.id, processo_etapa_id: atual.id }} />
-                {anexosAtual.length > 0 && (
-                  <Link href={tabHref("documentos")} className="text-xs text-primary-2 hover:underline">{anexosAtual.length} arquivo{anexosAtual.length > 1 ? "s" : ""} nesta etapa</Link>
-                )}
+                <Link href={tabHref("comentarios")} className="text-xs text-primary-2 hover:underline">Arquivos e recados: aba Comentários</Link>
               </div>
             </section>
           )}
@@ -445,10 +442,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
             <div className="px-4 pt-1">
               <Tabs ativo={tab} className="border-b-0" itens={[
                 { chave: "checklist", rotulo: "Checklist", href: tabHrefEtapa("checklist"), contagem: checkAtual.length ? checkAtual.length - pendentes.length : undefined },
-                { chave: "emails", rotulo: "E-mails", href: tabHrefEtapa("emails"), contagem: emailsAtual.length || undefined },
                 { chave: "segmentos", rotulo: "Segmentos", href: tabHref("segmentos"), contagem: segmentos.length || undefined },
                 { chave: "fornecedores", rotulo: "Fornecedores", href: tabHref("fornecedores"), contagem: fornecedoresProc.length || undefined },
-                { chave: "documentos", rotulo: "Documentos", href: tabHref("documentos"), contagem: anexos.filter((a) => a.visivel_cliente).length || undefined },
+                ...(anexosAntigos.length || tab === "documentos" ? [{ chave: "documentos", rotulo: "Arquivos antigos", href: tabHref("documentos"), contagem: anexosAntigos.length || undefined }] : []),
                 { chave: "comentarios", rotulo: "Comentários", href: tabHref("comentarios"), contagem: comentarios.length || undefined },
                 { chave: "historico", rotulo: "Histórico", href: tabHref("historico") },
                 { chave: "dados", rotulo: "Dados", href: tabHref("dados") },
@@ -503,17 +499,16 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 </div>
               )}
 
-              {tab === "emails" && (
-                <div className="space-y-4">
-                  {emailsVista.length > 0 && (<div><p className="mb-2 text-xs font-medium text-muted">{verOutra && etapaVista ? `Da etapa ${nomeCurto(etapaVista.nome)}` : "Desta etapa"}</p><EmailModelos emails={emailsVista} /></div>)}
-                  <div><p className="mb-2 text-xs font-medium text-muted">Todos os modelos (preenchidos com os dados deste processo)</p><EmailModelos emails={emails.filter((m) => !emailsVista.includes(m))} /></div>
-                </div>
-              )}
-
               {tab === "segmentos" && (
                 <div className="space-y-3">
+                  <Anexos autores={nomes} grupos={[{
+                    chave: "solicitacao", titulo: "Solicitação de sourcing do cliente", destaque: true,
+                    sub: "Documento preenchido pelo cliente: descrição completa dos itens, valor-alvo, quantidade e links de referência.",
+                    vazio: "Nenhum documento ainda. Arraste aqui ou clique para anexar.",
+                    anexos: anexosSolicitacao, destino: { processo_id: p.id, categoria: "solicitacao" },
+                  }]} />
                   <p className="text-xs text-muted">
-                    Segmentos do sourcing{p.plano ? ` (${p.plano}: ${p.plano === "Premium" ? "6 segmentos e 12 fornecedores, 2 por segmento" : p.plano === "Full" ? "1 segmento e 3 fornecedores" : "1 segmento e 1 fornecedor"})` : ""}.
+                    Segmentos do sourcing{p.plano ? ` (${p.plano}: ${p.plano === "Premium" ? "6 segmentos e 12 fornecedores, 2 por segmento" : p.plano === "Full" ? "1 segmento e 3 fornecedores" : "1 segmento e 2 fornecedores"})` : ""}.
                     Dê um nome a cada segmento e liste os fornecedores escolhidos, um por linha.
                   </p>
                   {p.plano === "Simulação" ? (
@@ -548,7 +543,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
 
               {tab === "documentos" && (
                 <div className="space-y-3">
-                  <p className="text-xs text-muted">O primeiro bloco é o que o cliente vê no portal; o resto é só da equipe. O olho libera ou tira um arquivo do portal. Limite de 50 MB por arquivo.</p>
+                  <p className="text-xs text-muted">Arquivos enviados antes da mudança para os Comentários. O primeiro bloco é o que o cliente vê no portal; o olho libera ou tira um arquivo do portal.</p>
                   <Anexos grupos={gruposAnexos} autores={nomes} />
                 </div>
               )}
@@ -595,17 +590,25 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               )}
 
               {tab === "dados" && (
-                <form action={editarProcesso}><fieldset disabled={!podeProc} className="grid max-w-3xl gap-4 md:grid-cols-2">
+                <form action={editarProcesso}><fieldset disabled={!podeProc} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                   {!podeProc && <p className="flex items-center gap-2 rounded-md bg-sunken px-3 py-2 text-xs text-muted md:col-span-2"><Lock size={13} /> Só quem é da etapa atual ({atual?.area ?? "—"}) ou um administrador pode alterar os dados.</p>}
                   <input type="hidden" name="processo_id" value={p.id} />
-                  <div>
-                    <label className="label">Cliente</label>
+                  <p className="eyebrow md:col-span-2 xl:col-span-4">Solicitação do cliente</p>
+                  <div className="xl:col-span-2">
+                    <label className="label">Nome da empresa</label>
                     <select name="cliente_id" defaultValue={p.cliente_id} className="input" required>
                       {((clientesData ?? []) as { id: string; nome: string }[]).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                     </select>
                     <p className="mt-1 text-[11px] text-muted">Para cadastrar ou renomear, use <Link href={`/clientes/${p.cliente_id}`} className="text-primary-2 hover:underline">Clientes</Link>.</p>
                   </div>
-                  <div><label className="label">Contato no cliente</label><input name="contato" defaultValue={p.contato ?? ""} className="input" /></div>
+                  <div className="xl:col-span-2"><label className="label">Nome do cliente</label><input name="contato" defaultValue={p.contato ?? ""} className="input" /></div>
+                  <div><label className="label">CNPJ</label><input name="cnpj" defaultValue={p.cnpj ?? ""} className="input" /></div>
+                  <div><label className="label">E-mail</label><input name="email" type="email" defaultValue={p.email ?? ""} className="input" /></div>
+                  <div className="md:col-span-2"><label className="label">Endereço</label><input name="endereco" defaultValue={p.endereco ?? ""} className="input" /></div>
+                  <div className="md:col-span-2 xl:col-span-4"><label className="label">Produtos</label><textarea name="produtos" defaultValue={p.produtos ?? ""} rows={3} className="textarea" /></div>
+                  <div><label className="label">Data de início</label><input name="data_inicio" type="date" defaultValue={p.data_inicio ?? ""} className="input" /></div>
+                  <div><label className="label">Data de entrega</label><input name="data_entrega" type="date" defaultValue={p.data_entrega ?? ""} className="input" /></div>
+                  <p className="eyebrow mt-2 md:col-span-2 xl:col-span-4">Serviço</p>
                   <div>
                     <label className="label">Plano</label>
                     <select name="plano" defaultValue={p.plano ?? ""} className="input"><option value="">—</option><option>Flex</option><option>Full</option><option>Premium</option><option>Simulação</option></select>
@@ -616,10 +619,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                       <option value="">Ainda não definido</option><option value="proprio">Gerenciamento próprio</option><option value="ntl">Gerenciamento terceirizado</option>
                     </select>
                   </div>
-                  <div className="md:col-span-2"><label className="label">Descrição / referência</label><textarea name="descricao" defaultValue={p.descricao ?? ""} rows={3} className="textarea" /></div>
-                  <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" name="certificacao" defaultChecked={p.certificacao} /> Produto com certificação</label>
-                  <p className="text-xs text-muted md:col-span-2">Mudar plano ou certificação recalcula os prazos das etapas não concluídas; mudar o tipo de ordem ajusta o checklist.</p>
-                  <div className="md:col-span-2"><SubmitButton>Salvar alterações</SubmitButton></div>
+                  <label className="flex items-center gap-2 self-end pb-2 text-[13px] md:col-span-2"><input type="checkbox" name="certificacao" defaultChecked={p.certificacao} /> Produto com certificação</label>
+                  <div className="md:col-span-2 xl:col-span-4"><label className="label">Observações</label><textarea name="descricao" defaultValue={p.descricao ?? ""} rows={3} className="textarea" /></div>
+                  <p className="text-xs text-muted md:col-span-2 xl:col-span-4">Mudar plano ou certificação recalcula os prazos das etapas não concluídas; mudar o tipo de ordem ajusta o checklist.</p>
+                  <div className="md:col-span-2 xl:col-span-4"><SubmitButton>Salvar alterações</SubmitButton></div>
                 </fieldset></form>
               )}
             </div>
@@ -632,37 +635,16 @@ export default async function DetalheProcesso({ params, searchParams }: { params
             <div className="card-header"><h2 className="card-title">Informações do processo</h2></div>
             <dl className="divide-y divide-line text-[13px]">
               {[
-                ["Cliente", p.cliente], ["Contato", p.contato ?? "—"], ["Código", p.codigo], ["Plano", p.plano ?? "—"],
+                ["Empresa", p.cliente], ["Cliente", p.contato ?? "—"], ["CNPJ", p.cnpj ?? "—"], ["E-mail", p.email ?? "—"],
+                ["Produtos", p.produtos ?? "—"], ["Código", p.codigo], ["Plano", p.plano ?? "—"],
                 ["Certificação", p.certificacao ? "Sim" : "Não"], ["Tipo de ordem", p.gerenciamento ? GERENCIAMENTO_LABEL[p.gerenciamento] : "Não definido"],
                 ["Radar", radar ? `${RADAR_STATUS[radar.status]}${radarResumo(radar) ? ` · ${radarResumo(radar)}` : ""}` : "Não registrado"],
-                ["Aberto em", dataBR(p.created_at)], ["Descrição", p.descricao ?? "—"],
+                ["Início", dataBR(inicioProj)], ["Entrega", p.data_entrega ? dataBR(p.data_entrega) : "—"], ["Observações", p.descricao ?? "—"],
               ].map(([k, v]) => (
                 <div key={k} className="grid grid-cols-[110px_1fr] gap-2 px-4 py-2"><dt className="text-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
               ))}
             </dl>
           </section>
-
-          {proxima && p.status === "ativo" && (
-            <section className="card">
-              <div className="card-header"><h2 className="card-title">Próxima etapa</h2></div>
-              <div className="space-y-2 px-4 py-3 text-[13px]">
-                <p className="font-medium text-ink">{proxima.ordem}. {proxima.nome}</p>
-                <p className="text-muted">Prazo: {proxima.prazo_dias_uteis != null && proxima.tipo === "tarefa" ? du(proxima.prazo_dias_uteis) : proxima.tipo === "marco" ? "marco" : "—"}</p>
-                <Responsavel ids={proxima.responsaveis} label={proxima.responsaveis_label} mapa={mapaPerfis} />
-              </div>
-            </section>
-          )}
-
-          {emailsAtual.length > 0 && (
-            <section className="card">
-              <div className="card-header"><h2 className="card-title">E-mails desta etapa</h2></div>
-              <ul className="divide-y divide-line">
-                {emailsAtual.map((m) => (
-                  <li key={m.id}><Link href={tabHref("emails")} className="flex items-center justify-between px-4 py-2.5 text-[13px] text-ink hover:bg-sunken">{m.titulo}<ChevronRight size={14} className="text-subtle" /></Link></li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           <section className="card">
             <div className="card-header"><h2 className="card-title">Últimas atividades</h2><Link href={tabHref("historico")} className="text-xs text-primary-2 hover:underline">Ver tudo</Link></div>

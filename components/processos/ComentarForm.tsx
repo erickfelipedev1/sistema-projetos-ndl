@@ -68,8 +68,17 @@ export default function ComentarForm({ processoId, pessoas }: { processoId: stri
     <div className="space-y-2">
       <div className="relative">
         <textarea ref={areaRef} rows={2} className="textarea" value={texto} disabled={enviando}
-          placeholder="Escreva um comentário para a equipe… use @ para mencionar alguém"
+          placeholder="Escreva um comentário para a equipe… use @ para mencionar alguém · cole prints com Ctrl+V"
           onChange={(e) => { setTexto(e.target.value); detectar(e.target.value, e.target.selectionStart); }}
+          onPaste={(e) => {
+            // Ctrl+V de print/imagem vira anexo do comentário
+            const coladas = Array.from(e.clipboardData.files ?? []);
+            if (!coladas.length) return;
+            e.preventDefault();
+            const agora = new Date().toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).replace(/[: ]/g, "-");
+            setArquivos((a) => [...a, ...coladas.map((f, i) => (f.name && f.name !== "image.png") ? f
+              : new File([f], `imagem-${agora}${coladas.length > 1 ? `-${i + 1}` : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }))]);
+          }}
           onKeyUp={(e) => { if (!["ArrowUp", "ArrowDown", "Enter", "Tab", "Escape"].includes(e.key)) detectar(e.currentTarget.value, e.currentTarget.selectionStart); }}
           onKeyDown={(e) => {
             if (sugestoes.length) {
