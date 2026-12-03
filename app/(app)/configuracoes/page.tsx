@@ -58,7 +58,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
   const grupo = (sp.grupo && sp.grupo in GRUPOS ? sp.grupo : "fluxo") as Grupo;
   const secoes = GRUPOS[grupo].secoes as readonly (readonly [string, string])[];
   const sec = secoes.some(([k]) => k === sp.sec) ? sp.sec! : secoes[0][0];
-  const { supabase, user, etapas, perfis, mapaPerfis } = await base();
+  const { supabase, user, etapas, perfis, todosPerfis, mapaPerfis } = await base();
   const eu = mapaPerfis.get(user.id);
   const admin = !!eu?.admin;
   const SoAdmin = () => admin ? null : (
@@ -224,6 +224,12 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
                       </tbody>
                     </table>
                   </div>
+                  {todosPerfis.some((p) => p.ativo === false) && (
+                    <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
+                      Contas desativadas (sem login e fora das listas; o nome segue no histórico):{" "}
+                      {todosPerfis.filter((p) => p.ativo === false).map((p) => `${p.nome ?? p.email} (${p.usuario ?? p.email})`).join(", ")}
+                    </p>
+                  )}
                 </Secao>
                 <Secao titulo="Adicionar pessoa">
                   <form action={adicionarPessoa} className="grid gap-3 px-4 py-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

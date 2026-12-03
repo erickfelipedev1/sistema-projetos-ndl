@@ -11,16 +11,19 @@ export async function base() {
   const user = session?.user;
   const [{ data: etapas }, { data: perfis }, { data: feriados }] = await Promise.all([
     supabase.from("etapas").select("*").order("ordem"),
-    supabase.from("profiles").select("id,nome,email,cargo,usuario,admin,acesso_handover,acesso_pre_embarque,lider").eq("tipo", "equipe").order("nome"),
+    supabase.from("profiles").select("id,nome,email,cargo,usuario,admin,acesso_handover,acesso_pre_embarque,lider,ativo").eq("tipo", "equipe").order("nome"),
     supabase.from("feriados").select("data"),
   ]);
-  const listaPerfis = (perfis ?? []) as Profile[];
+  // contas desativadas (supabase/042) saem das listas de escolha, mas o nome segue no histórico (mapaPerfis/todosPerfis)
+  const todosPerfis = (perfis ?? []) as Profile[];
+  const listaPerfis = todosPerfis.filter((p) => p.ativo !== false);
   return {
     supabase,
     user: user!,
     etapas: (etapas ?? []) as Etapa[],
     perfis: listaPerfis,
-    mapaPerfis: new Map(listaPerfis.map((p) => [p.id, p])),
+    todosPerfis,
+    mapaPerfis: new Map(todosPerfis.map((p) => [p.id, p])),
     feriados: new Set((feriados ?? []).map((f: { data: string }) => f.data)),
     hoje: hojeBR(),
   };

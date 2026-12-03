@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ClienteDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, perfis } = await base();
+  const { supabase, todosPerfis } = await base();
   const [{ data: cli }, { data: procData }, { data: atuaisData }, { data: acessos }, { data: anexosData }, { data: radarData }] = await Promise.all([
     supabase.from("clientes").select("*").eq("id", id).maybeSingle(),
     supabase.from("processos").select("*").eq("cliente_id", id).order("created_at", { ascending: false }),
@@ -34,7 +34,7 @@ export default async function ClienteDetalhe({ params }: { params: Promise<{ id:
   const processos = (procData ?? []) as Processo[];
   const atuais = new Map(((atuaisData ?? []) as EtapaAtual[]).map((a) => [a.processo_id, a]));
   const anexos = (anexosData ?? []) as Anexo[];
-  const autores = Object.fromEntries(perfis.map((p) => [p.id, p.nome ?? ""]));
+  const autores = Object.fromEntries(todosPerfis.map((p) => [p.id, p.nome ?? ""]));
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
 

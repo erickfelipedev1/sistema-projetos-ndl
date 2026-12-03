@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Chat({ searchParams }: { searchParams: Promise<{ c?: string; com?: string; v?: string }> }) {
   const sp = await searchParams;
-  const { supabase, user, perfis } = await base();
+  const { supabase, user, perfis, mapaPerfis } = await base();
 
   if (sp.com && sp.com !== user.id) {
     const { data: id, error } = await supabase.rpc("conversa_direta", { p_outro: sp.com });
@@ -26,7 +26,7 @@ export default async function Chat({ searchParams }: { searchParams: Promise<{ c
   ]);
   const conversas = (convData ?? []) as Conversa[];
   const processos = (procData ?? []) as { id: string; codigo: string; cliente: string }[];
-  const nome = (id: string | null) => nomeExibicao(perfis.find((p) => p.id === id)?.nome) || "—";
+  const nome = (id: string | null) => nomeExibicao(id ? mapaPerfis.get(id)?.nome : null) || "—";
   const pessoas = perfis.map((p) => ({ id: p.id, nome: nomeExibicao(p.nome ?? p.email), cargo: p.cargo ?? null }));
   const canais = conversas.filter((c) => c.tipo === "canal");
   const diretas = conversas.filter((c) => c.tipo === "direta").sort((a, b) => (b.ultima_em ?? "").localeCompare(a.ultima_em ?? ""));

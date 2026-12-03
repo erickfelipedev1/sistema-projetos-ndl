@@ -39,7 +39,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const { id } = await params;
   const { tab: tabParam = "checklist", etapa: etapaParam, erro, pasta: pastaParam } = await searchParams;
   const tab = tabParam === "anexos" ? "documentos" : tabParam === "emails" ? "checklist" : tabParam;   // Anexos virou Documentos; E-mails saiu
-  const { supabase, user, perfis, mapaPerfis, feriados, hoje } = await base();
+  const { supabase, user, perfis, todosPerfis, mapaPerfis, feriados, hoje } = await base();
 
   const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
@@ -70,7 +70,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const atual = etapas.find((e) => e.status === "em_andamento");
   const idxAtual = atual ? etapas.indexOf(atual) : -1;
   const proxima = idxAtual >= 0 ? etapas[idxAtual + 1] : undefined;
-  const nomes = Object.fromEntries(perfis.map((pf) => [pf.id, nomeExibicao(pf.nome ?? pf.email)]));
+  const nomes = Object.fromEntries(todosPerfis.map((pf) => [pf.id, nomeExibicao(pf.nome ?? pf.email)]));
   const pessoasChecklist = perfis.map((pf) => ({ id: pf.id, nome: nomeExibicao(pf.nome ?? pf.email) }));
   const resp = (e: ProcessoEtapa) => nomesResponsaveis(e.responsaveis, e.responsaveis_label, mapaPerfis);
 
