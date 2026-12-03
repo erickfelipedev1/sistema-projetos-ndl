@@ -310,8 +310,8 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
 
           <div className="mt-6 flex items-center justify-between border-t border-line pt-4">
             {passo > 0 ? <button type="button" className="btn-ghost" onClick={() => setPasso((p) => p - 1)}><ArrowLeft size={14} /> Voltar</button> : <Link href="/processos" className="btn-quiet">Cancelar</Link>}
-            {passo < 3 ? <button type="button" className="btn-primary" onClick={avancar}>Continuar <ArrowRight size={14} /></button>
-              : <button type="submit" className="btn-primary" disabled={criando || !!criadoId}>{criando ? (arquivos.length ? "Criando e enviando arquivos…" : "Criando…") : "Criar processo"}</button>}
+            {passo < 3 ? <button key="continuar" type="button" className="btn-primary" onClick={avancar}>Continuar <ArrowRight size={14} /></button>
+              : <button key="criar" type="submit" className="btn-primary" disabled={criando || !!criadoId}>{criando ? (arquivos.length ? "Criando e enviando arquivos…" : "Criando…") : "Criar processo"}</button>}
           </div>
         </form>
       </div>
