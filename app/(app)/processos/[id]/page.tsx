@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw } from "lucide-react";
-import { base, previsaoChegada, duracaoUteis } from "@/lib/dados";
+import { base, duracaoUteis } from "@/lib/dados";
 import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
 import FornecedoresProcesso from "@/components/processos/FornecedoresProcesso";
 import { dataBR, dataHoraBR, nomeExibicao, nomesResponsaveis, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
 import { normaliza } from "@/lib/login";
-import { diasUteisEntre, paraDataBR } from "@/lib/diasUteis";
+import { addDiasUteis, diasUteisEntre, paraDataBR } from "@/lib/diasUteis";
 import { du, limparPasso, nomeCurto, prazoTexto, statusPrazo } from "@/lib/status";
 import Tabs from "@/components/ui/Tabs";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -71,7 +71,6 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const pessoasChecklist = perfis.map((pf) => ({ id: pf.id, nome: nomeExibicao(pf.nome ?? pf.email) }));
   const resp = (e: ProcessoEtapa) => nomesResponsaveis(e.responsaveis, e.responsaveis_label, mapaPerfis);
 
-  const previsao = p.status === "ativo" ? previsaoChegada(etapas, feriados, hoje) : null;
   const diasAtual = atual?.prazo_em ? diasUteisEntre(hoje, atual.prazo_em, feriados) : null;
   const atrasada = !!(atual?.prazo_em && atual.prazo_em < hoje);
   const podeAtual = podeEditarEtapa(eu, atual);
@@ -133,8 +132,14 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   // a aba Documentos saiu (arquivos vão nos comentários): só aparece se o processo tiver arquivos antigos soltos
   const anexosAntigos = anexos.filter((a) => !a.evento_id && !a.processo_fornecedor_id && a.categoria !== "solicitacao" && a.categoria !== "radar");
   const inicioProj = p.data_inicio ?? paraDataBR(p.created_at);
-  const fimProj = p.status === "concluido" ? (p.concluido_em ? paraDataBR(p.concluido_em) : null) : previsao;
-  const totalProj = fimProj ? diasUteisEntre(inicioProj, fimProj, feriados) : null;
+  // prazo do projeto = até o fim da Simulação (o Handover depende de o cliente fechar a ordem);
+  // depois dela, vale o prazo da etapa atual
+  const simEtapa = etapas.find((e) => e.nome === "Simulação");
+  const noProjeto = !!atual && !!simEtapa && atual.ordem <= simEtapa.ordem;
+  const limiteProj = !atual || p.status !== "ativo" ? null : !noProjeto ? atual.prazo_em
+    : addDiasUteis(atual.prazo_em && atual.prazo_em > hoje ? atual.prazo_em : hoje,
+        etapas.filter((e) => e.ordem > atual.ordem && e.ordem <= simEtapa!.ordem && e.status === "pendente").reduce((s, e) => s + (e.prazo_dias_uteis ?? 0), 0), feriados);
+  const limiteAtrasado = !!limiteProj && limiteProj < hoje;
   const fornecedoresProc = (fornecedoresData ?? []) as ProcessoFornecedor[];
   type ComRadar = { cliente_radar: ClienteRadar | ClienteRadar[] | null };
   const cliRel = (radarData as { clientes: ComRadar | ComRadar[] | null } | null)?.clientes;
@@ -305,11 +310,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
           ) : <p className="mt-1 text-[13px] text-muted">{p.status === "concluido" ? "Processo finalizado" : "—"}</p>}
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted">Início → {p.status === "concluido" ? "término" : "previsão de término"}</p>
-          <p className="num mt-1 text-[16px] leading-tight font-semibold text-ink">{dataBR(inicioProj)} <span className="font-normal text-subtle">→</span> {dataBR(fimProj)}</p>
+          <p className="text-[11px] font-medium text-muted">{noProjeto ? "Entregar o projeto até" : p.status === "ativo" ? `Prazo de ${atual ? nomeCurto(atual.nome) : "—"}` : "Início"}</p>
+          <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : dataBR(inicioProj)}</p>
           <p className="text-xs text-muted">
-            {totalProj != null ? `${du(totalProj)} no total` : "—"}
-            {p.status === "ativo" && previsao ? ` · faltam ${du(diasUteisEntre(hoje, previsao, feriados))}` : ""}
+            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : ""}
           </p>
           {p.data_entrega && <p className="text-xs text-muted">Entrega combinada: <span className="num text-ink">{dataBR(p.data_entrega)}</span></p>}
         </div>

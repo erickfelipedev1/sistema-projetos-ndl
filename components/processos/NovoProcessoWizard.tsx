@@ -104,7 +104,9 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
       return { ...e, p, ate: data };
     });
     const tarefas = itens.filter((i) => etapas.some((e) => e.id === i.etapa_id) && (!i.condicao || i.condicao === ger) && (!i.planos || i.planos.includes(plano))).length;
-    return { linhas, previsao: data, total: diasUteisEntre(dataInicio || hoje, data, fer), tarefas };
+    // prazo do projeto vai até o fim da Simulação (o Handover só existe se o cliente fechar)
+    const fimProjeto = linhas.find((l) => l.nome === "Simulação")?.ate ?? data;
+    return { linhas, previsao: fimProjeto, total: diasUteisEntre(dataInicio || hoje, fimProjeto, fer), tarefas };
   }, [etapas, plano, cert, ger, itens, hoje, fer, dataInicio]);
 
   const porArea = useMemo(() => {
@@ -317,13 +319,13 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
         <div className="card-header"><h2 className="card-title">Resumo do processo</h2></div>
         <dl className="divide-y divide-line text-[13px]">
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Início</dt><dd className="num text-ink">{dataBR(dataInicio || hoje)}</dd></div>
-          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Previsão de término</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
+          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Entregar o projeto até</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Duração prevista</dt><dd className="num text-ink">{calc.total} dias úteis</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Etapas</dt><dd className="num text-ink">{etapas.length}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Responsáveis</dt><dd className="num text-ink">{new Set(etapas.flatMap((e) => e.responsaveis)).size}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Tarefas de checklist</dt><dd className="num text-ink">{calc.tarefas}{!ger && <span className="text-subtle"> + pós-fechamento</span>}</dd></div>
         </dl>
-        <p className="border-t border-line px-4 py-3 text-[11.5px] text-muted">Previsão com os prazos padrão, em dias úteis, da data de início até o fim do Handover.</p>
+        <p className="border-t border-line px-4 py-3 text-[11.5px] text-muted">Prazos padrão em dias úteis, da data de início até o fim da Simulação. O Handover só conta se o cliente fechar a ordem.</p>
       </aside>
     </div>
   );
