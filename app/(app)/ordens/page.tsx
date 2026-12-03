@@ -34,7 +34,7 @@ export default async function Ordens({ searchParams }: { searchParams: Promise<{
   const ordens = (ordensRaw ?? []) as Ordem[];
   const ids = ordens.map((o) => o.processo_id);
   const [{ data: procRaw }, { data: etRaw }] = ids.length ? await Promise.all([
-    supabase.from("processos").select("id,codigo,cliente,cliente_id,plano,status,gerenciamento,produtos").in("id", ids),
+    supabase.from("processos").select("id,codigo,cliente,cliente_id,plano,status,gerenciamento,produtos").in("id", ids).neq("status", "cancelado"),
     supabase.from("processo_etapas").select("processo_id,responsaveis,responsaveis_label").eq("nome", "Handover").in("processo_id", ids),
   ]) : [{ data: [] }, { data: [] }];
   const procs = new Map(((procRaw ?? []) as Proc[]).map((p) => [p.id, p]));

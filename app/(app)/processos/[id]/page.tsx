@@ -126,7 +126,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   let nOrdemCliente: number | null = null;
   if (tabParam === "ordem" && ordem) {
     const { data: ordensCli } = await supabase.from("processo_ordem").select("processo_id, fechada_em, processos!inner(cliente_id)")
-      .eq("processos.cliente_id", p.cliente_id).lte("fechada_em", ordem.fechada_em);
+      .eq("processos.cliente_id", p.cliente_id).neq("processos.status", "cancelado").lte("fechada_em", ordem.fechada_em);
     nOrdemCliente = (ordensCli ?? []).length || 1;
   }
   const iniciaisFrete: Record<string, string> = { cnpj: p.cnpj ?? "", mercadoria: p.produtos ?? "", produto: p.produtos ?? "", cliente: p.cliente };
