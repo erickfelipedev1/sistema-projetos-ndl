@@ -88,7 +88,7 @@ export default async function Manual({ searchParams }: { searchParams: Promise<{
                   <h2 className="card-title">Regras do fluxo</h2>
                   <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[13px] text-muted">
                     <li>Ao concluir uma etapa, a próxima começa automaticamente com prazo e responsável.</li>
-                    <li>Distribuição: a Ana Clara escolhe UMA pessoa para conduzir o projeto (Gabriella ou Giovanna no sourcing, Alycia na simulação). Ao direcionar, o Projeto começa com essa pessoa.</li>
+                    <li>Distribuição: a Ana Clara escolhe UMA pessoa para conduzir o projeto (Gabriella, Giovanna ou Victor no sourcing). Ao direcionar, o Sourcing começa com essa pessoa. O plano Simulação já nasce na Simulação, com a Alycia, e o plano Handover já nasce no Handover, com o CX (sem prazo fixo: cada item guarda a data em que foi feito).</li>
                     <li>Aba Fornecedores do processo: fábrica, contato, histórico da negociação, documentos (PI, PL, datasheets) e qual o cliente escolheu.</li>
                     <li>Aba Documentos: o primeiro bloco aparece no portal do cliente; o olho libera ou tira qualquer arquivo do portal.</li>
                     <li>Habilitação de Radar: fica no cadastro do cliente (documentos, limite, validade, procuração) e o limite aparece em cada processo dele.</li>

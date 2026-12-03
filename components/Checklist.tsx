@@ -5,7 +5,7 @@ import { ChevronRight, GripVertical, Hourglass, Pencil, Plus, Trash2, UserRound 
 import type { ChecklistItem } from "@/lib/types";
 import {
   marcarChecklist, alterarPrazoItemChecklist, alterarResponsavelItemChecklist, adicionarItemChecklist, removerItemChecklist,
-  editarItemChecklist, reordenarChecklist,
+  editarItemChecklist, reordenarChecklist, alterarDataFeitoItem,
 } from "@/app/actions";
 import { limparPasso } from "@/lib/status";
 import { dataBR } from "@/lib/format";
@@ -13,6 +13,7 @@ import { dataBR } from "@/lib/format";
 type Acao =
   | { tipo: "feito"; id: string }
   | { tipo: "prazo"; id: string; prazo_em: string | null }
+  | { tipo: "feito_em"; id: string; feito_em: string }
   | { tipo: "responsavel"; id: string; responsavel_id: string | null }
   | { tipo: "remover"; id: string }
   | { tipo: "editar"; id: string; titulo: string; descricao: string | null }
@@ -20,10 +21,16 @@ type Acao =
 
 type Pessoa = { id: string; nome: string };
 
-/** responsaveis: por modelo_id, o rótulo padrão do modelo (ex.: "Isabella / Cris") — usado quando o item não tem responsável escolhido no processo */
-export default function Checklist({ itens, nomes, editavel = true, podePrazo = false, responsaveis = {}, bloqueados = {}, pessoas = [], processoEtapaId }: {
+/** yyyy-mm-dd no fuso de Brasília */
+function diaBR(iso: string | null) {
+  return iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "";
+}
+
+/** responsaveis: por modelo_id, o rótulo padrão do modelo (ex.: "Isabella / Cris") — usado quando o item não tem responsável escolhido no processo
+ *  realizado: etapa sem prazo (Handover) — no lugar da data prevista, mostra e deixa corrigir a data em que cada item foi feito */
+export default function Checklist({ itens, nomes, editavel = true, podePrazo = false, responsaveis = {}, bloqueados = {}, pessoas = [], processoEtapaId, realizado = false }: {
   itens: ChecklistItem[]; nomes: Record<string, string>; editavel?: boolean; podePrazo?: boolean; responsaveis?: Record<number, string>; bloqueados?: Record<string, string>;
-  pessoas?: Pessoa[]; processoEtapaId?: string;
+  pessoas?: Pessoa[]; processoEtapaId?: string; realizado?: boolean;
 }) {
   const [, start] = useTransition();
   const [novoTitulo, setNovoTitulo] = useState("");
@@ -41,7 +48,8 @@ export default function Checklist({ itens, nomes, editavel = true, podePrazo = f
     }
     return atual.map((i) => {
       if (i.id !== acao.id) return i;
-      if (acao.tipo === "feito") return { ...i, feito: !i.feito };
+      if (acao.tipo === "feito") return { ...i, feito: !i.feito, feito_em: !i.feito ? new Date().toISOString() : null };
+      if (acao.tipo === "feito_em") return { ...i, feito_em: acao.feito_em };
       if (acao.tipo === "prazo") return { ...i, prazo_em: acao.prazo_em };
       if (acao.tipo === "editar") return { ...i, titulo: acao.titulo, descricao: acao.descricao };
       return { ...i, responsavel_id: acao.responsavel_id };
@@ -154,7 +162,14 @@ export default function Checklist({ itens, nomes, editavel = true, podePrazo = f
                   <option value="">sem responsável</option>
                   {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
                 </select>
-                {!i.feito && (podePrazo ? (
+                {realizado ? (i.feito ? (
+                  <label className="inline-flex items-center gap-1 text-[11px] text-muted" title="Data em que a atividade foi feita — corrija se foi em outro dia">
+                    feito em
+                    <input type="date" value={diaBR(i.feito_em)} max={hoje} disabled={!!bloqueados[i.id]}
+                      className="num h-6 w-[108px] rounded border border-line bg-surface px-1 text-[11px] text-ink disabled:opacity-50"
+                      onChange={(e) => { const v = e.target.value; if (!v || v > hoje) return; start(async () => { despachar({ tipo: "feito_em", id: i.id, feito_em: `${v}T12:00:00-03:00` }); await alterarDataFeitoItem(i.id, v); }); }} />
+                  </label>
+                ) : <span className="text-[11px] text-subtle">sem prazo · marque quando fizer</span>) : !i.feito && (podePrazo ? (
                   <input type="date" value={i.prazo_em ?? ""} disabled={!editavel}
                     title="Prazo deste item — clique para adiantar ou atrasar"
                     className={`num h-6 w-[108px] rounded border px-1 text-[11px] ${atrasado ? "border-bad-ink/40 bg-bad-soft text-bad-ink" : "border-line bg-surface text-subtle"} disabled:opacity-50`}

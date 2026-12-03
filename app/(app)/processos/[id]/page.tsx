@@ -113,10 +113,12 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   }
 
   // pastas de comentários: Geral, Simulação (fretes e montagem), Handover e Pré-Embarque (restritas)
-  const veHandover = !!(eu?.admin || eu?.acesso_handover);
+  const veHandover = !!(eu?.admin || eu?.acesso_handover);   // aba Ordem (valores)
+  // pastas do Handover: também Agenciamento e Desembaraço (supabase/043)
+  const vePastasHandover = veHandover || /^(agenciamento|desembaraco)/.test(normaliza(eu?.cargo ?? ""));
   const vePre = !!(eu?.admin || eu?.acesso_pre_embarque);
   const pastasVisiveis = PASTAS.filter((pa) =>
-    (pa.grupo !== "Simulação" || p.plano !== "Handover") && (pa.restrita !== "handover" || veHandover) && (pa.restrita !== "pre" || vePre));
+    (pa.grupo !== "Simulação" || p.plano !== "Handover") && (pa.restrita !== "handover" || vePastasHandover) && (pa.restrita !== "pre" || vePre));
   const pasta = pastasVisiveis.find((pa) => pa.chave === (pastaParam || null)) ?? pastasVisiveis[0];
   const todosComentarios = eventos.filter((e) => e.tipo === "comentario" || e.tipo === "solicitacao_frete");
   const comentarios = todosComentarios.filter((e) => (e.topico ?? null) === pasta.chave);
@@ -151,7 +153,8 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const anexosAtual = atual ? anexos.filter((a) => a.processo_etapa_id === atual.id) : [];
   const anexosSolicitacao = anexos.filter((a) => a.categoria === "solicitacao");
   // a aba Documentos saiu (arquivos vão nos comentários): só aparece se o processo tiver arquivos antigos soltos
-  const anexosAntigos = anexos.filter((a) => !a.evento_id && !a.processo_fornecedor_id && a.categoria !== "solicitacao" && a.categoria !== "radar");
+  const anexosAntigos = anexos.filter((a) => !a.evento_id && !a.processo_fornecedor_id && a.categoria !== "solicitacao" && a.categoria !== "radar" && a.categoria !== "planilha_simulacao");
+  const anexosPlanilha = anexos.filter((a) => a.categoria === "planilha_simulacao");
   const inicioProj = p.data_inicio ?? paraDataBR(p.created_at);
   // prazo do projeto = até o fim da Simulação (o Handover depende de o cliente fechar a ordem);
   // depois dela, vale o prazo da etapa atual
@@ -161,6 +164,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     : addDiasUteis(atual.prazo_em && atual.prazo_em > hoje ? atual.prazo_em : hoje,
         etapas.filter((e) => e.ordem > atual.ordem && e.ordem <= simEtapa!.ordem && e.status === "pendente").reduce((s, e) => s + (e.prazo_dias_uteis ?? 0), 0), feriados);
   const limiteAtrasado = !!limiteProj && limiteProj < hoje;
+  // Handover: sem prazo e sem aba Segmentos (o CX já recebe a negociação fechada)
+  const hoEtapa = etapas.find((e) => e.nome === "Handover");
+  const semSegmentos = p.plano === "Handover" || (!!atual && !!hoEtapa && atual.ordem >= hoEtapa.ordem);
   const fornecedoresProc = (fornecedoresData ?? []) as ProcessoFornecedor[];
   type ComRadar = { cliente_radar: ClienteRadar | ClienteRadar[] | null };
   const cliRel = (radarData as { clientes: ComRadar | ComRadar[] | null } | null)?.clientes;
@@ -331,10 +337,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
           ) : <p className="mt-1 text-[13px] text-muted">{p.status === "concluido" ? "Processo finalizado" : "—"}</p>}
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted">{noProjeto ? "Entregar o projeto até" : p.status === "ativo" ? `Prazo de ${atual ? nomeCurto(atual.nome) : "—"}` : "Início"}</p>
+          <p className="text-[11px] font-medium text-muted">{noProjeto ? "Entregar o projeto até" : p.status === "ativo" && limiteProj ? `Prazo de ${atual ? nomeCurto(atual.nome) : "—"}` : "Início"}</p>
           <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : dataBR(inicioProj)}</p>
           <p className="text-xs text-muted">
-            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : ""}
+            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : atual?.nome === "Handover" ? "Handover sem prazo fixo" : ""}
           </p>
           {p.data_entrega && <p className="text-xs text-muted">Entrega combinada: <span className="num text-ink">{dataBR(p.data_entrega)}</span></p>}
         </div>
@@ -368,7 +374,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-line px-4 py-3 text-[13px] md:grid-cols-5">
                 <div className="min-w-0"><dt className="text-[11px] text-muted">Responsável</dt><dd className="mt-1 min-w-0"><Responsavel ids={atual.responsaveis} label={atual.responsaveis_label} mapa={mapaPerfis} /></dd></div>
-                <div><dt className="text-[11px] text-muted">Prazo</dt><dd className="mt-1">{atual.prazo_dias_uteis != null ? du(atual.prazo_dias_uteis) : "—"}</dd></div>
+                <div><dt className="text-[11px] text-muted">Prazo</dt><dd className="mt-1">{atual.prazo_dias_uteis != null ? du(atual.prazo_dias_uteis) : atual.nome === "Handover" ? "sem prazo fixo" : "—"}</dd></div>
                 <div><dt className="text-[11px] text-muted">Início</dt><dd className="num mt-1">{dataHoraBR(atual.iniciado_em)}</dd></div>
                 <div><dt className="text-[11px] text-muted">Previsão</dt><dd className={`num mt-1 ${atrasada ? "font-medium text-bad-ink" : ""}`}>{aguardando ? <span className="text-primary">pausado</span> : dataBR(atual.prazo_em)}</dd></div>
                 <div><dt className="text-[11px] text-muted">Checklist</dt><dd className="num mt-1">{checkAtual.length ? `${checkAtual.length - pendentes.length}/${checkAtual.length}` : "—"}</dd></div>
@@ -419,7 +425,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                         .map((pf) => <option key={pf.id} value={pf.id}>{nomeExibicao(pf.nome ?? pf.email)}</option>)}
                     </select>
                     <SubmitButton className="btn-primary h-8 text-xs" pendente="Direcionando…">{p.plano === "Simulação" ? "Direcionar e iniciar a Simulação" : "Direcionar e iniciar o Sourcing"} <ArrowRight size={13} /></SubmitButton>
-                    <p className="w-full text-[11px] text-subtle">Gabriella ou Giovanna: sourcing (Premium, Full ou Flex) · Alycia: plano Simulação (vai direto para a Simulação).</p>
+                    <p className="w-full text-[11px] text-subtle">Sourcing (Premium, Full ou Flex): Gabriella, Giovanna ou Victor. O plano Simulação vai direto para a Alycia, sem passar pela Distribuição.</p>
                   </form>
                 )}
                 {podeAtual && (<>
@@ -457,7 +463,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   </form>
                 </Modal>
                 </>)}
-                <Link href={atual.nome === "Simulação" ? pastaHref("simulacao:frete_int") : atual.nome === "Handover" && veHandover ? pastaHref("handover:documentacao") : atual.nome === "Pré-Embarque" && vePre ? pastaHref("pre:documentos") : tabHref("comentarios")}
+                <Link href={atual.nome === "Simulação" ? pastaHref("simulacao:frete_int") : atual.nome === "Handover" && vePastasHandover ? pastaHref("handover:documentacao") : atual.nome === "Pré-Embarque" && vePre ? pastaHref("pre:documentos") : tabHref("comentarios")}
                   className="text-xs text-primary-2 hover:underline">
                   {atual.nome === "Simulação" ? "Pedidos de frete, planilha e feedback: pastas da Simulação" : ["Handover", "Pré-Embarque"].includes(atual.nome) ? `Documentos: pastas do ${atual.nome}` : "Arquivos e recados: aba Comentários"}
                 </Link>
@@ -470,7 +476,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
             <div className="px-4 pt-1">
               <Tabs ativo={tab} className="border-b-0" itens={[
                 { chave: "checklist", rotulo: "Checklist", href: tabHrefEtapa("checklist"), contagem: checkAtual.length ? checkAtual.length - pendentes.length : undefined },
-                { chave: "segmentos", rotulo: "Segmentos", href: tabHref("segmentos"), contagem: segmentos.length || undefined },
+                ...(semSegmentos ? [] : [{ chave: "segmentos", rotulo: "Segmentos", href: tabHref("segmentos"), contagem: segmentos.length || undefined }]),
                 { chave: "fornecedores", rotulo: "Fornecedores", href: tabHref("fornecedores"), contagem: fornecedoresProc.length || undefined },
                 ...(anexosAntigos.length || tab === "documentos" ? [{ chave: "documentos", rotulo: "Arquivos antigos", href: tabHref("documentos"), contagem: anexosAntigos.length || undefined }] : []),
                 { chave: "comentarios", rotulo: "Comentários", href: tabHref("comentarios"), contagem: todosComentarios.length || undefined },
@@ -497,7 +503,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                         <p className="mb-2 rounded-md bg-sunken px-3 py-2 text-xs text-muted">Esta etapa ainda não começou: dá para ver os itens, mas só dá para marcar quando ela estiver em andamento.</p>
                       )}
                       {checkVista.length ? (
-                        <Checklist podePrazo={!!eu?.admin} itens={checkVista} nomes={nomes} responsaveis={respItens} bloqueados={verOutra ? bloqueadosVista : bloqueados} pessoas={pessoasChecklist} processoEtapaId={etapaVista.id}
+                        <Checklist realizado={etapaVista.nome === "Handover"} podePrazo={!!eu?.admin} itens={checkVista} nomes={nomes} responsaveis={respItens} bloqueados={verOutra ? bloqueadosVista : bloqueados} pessoas={pessoasChecklist} processoEtapaId={etapaVista.id}
                           editavel={!(verOutra && etapaVista.status === "pendente")} />
                       ) : <EmptyState compacto titulo="Esta etapa não tem checklist" texto="Itens podem ser configurados em Configurações › Checklists." />}
                     </div>
@@ -518,7 +524,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                           <div key={e.id} className="px-3 py-2">
                             <p className="flex items-center justify-between text-[12.5px]"><span className="font-medium text-ink">{e.ordem}. {nomeCurto(e.nome)}</span><span className="num text-muted">{f}/{c.length}</span></p>
                             <ul className="mt-1 space-y-0.5">
-                              {c.map((x) => <li key={x.id} className={`text-xs ${x.feito ? "text-ok-ink" : "text-muted"}`}>{x.feito ? "✓" : "○"} {limparPasso(x.titulo)}</li>)}
+                              {c.map((x) => <li key={x.id} className={`text-xs ${x.feito ? "text-ok-ink" : "text-muted"}`}>{x.feito ? "✓" : "○"} {limparPasso(x.titulo)}{e.nome === "Handover" && x.feito && x.feito_em ? <span className="num text-subtle"> · {dataBR(paraDataBR(x.feito_em))}</span> : null}</li>)}
                             </ul>
                           </div>
                         );
@@ -607,8 +613,16 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   <div className="min-w-0 space-y-4">
                     <div>
                       <p className="text-[13px] font-semibold text-ink">{pasta.grupo !== "Geral" ? `${pasta.grupo} · ` : ""}{pasta.rotulo}</p>
-                      <p className="text-xs text-muted">{pasta.dica}{pasta.restrita ? (pasta.restrita === "handover" ? " Só quem tem acesso ao Handover vê esta pasta." : " Só quem tem acesso ao Pré-Embarque vê esta pasta.") : ""}</p>
+                      <p className="text-xs text-muted">{pasta.dica}{pasta.restrita ? (pasta.restrita === "handover" ? " Só quem tem acesso ao Handover, o Agenciamento e o Desembaraço veem esta pasta." : " Só quem tem acesso ao Pré-Embarque vê esta pasta.") : ""}</p>
                     </div>
+                    {pasta.chave === "simulacao:montagem" && (
+                      <Anexos autores={nomes} grupos={[{
+                        chave: "planilha", titulo: "Planilha da simulação", destaque: true,
+                        sub: "A planilha de custos da Alycia. Ao anexar, o CS recebe o aviso no sino para apresentar ao cliente.",
+                        vazio: "Nenhuma planilha ainda. Arraste aqui ou clique para anexar.",
+                        anexos: anexosPlanilha, destino: { processo_id: p.id, processo_etapa_id: simEtapa?.id ?? null, categoria: "planilha_simulacao" },
+                      }]} />
+                    )}
                     {pasta.frete && pasta.chave && <PedidoFrete processoId={p.id} tipo={pasta.frete} topico={pasta.chave} iniciais={iniciaisFrete} />}
                     <ComentarForm key={pasta.chave ?? "geral"} processoId={p.id} pessoas={pessoasMencao} topico={pasta.chave} />
                     {comentariosView.length ? (

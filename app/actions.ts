@@ -284,6 +284,15 @@ export async function alterarPrazoItemChecklist(id: string, prazo_em: string | n
   revalidatePath("/", "layout");
 }
 
+/** Handover: corrige a data em que o item foi feito (o banco confere quem pode e barra data futura) */
+export async function alterarDataFeitoItem(id: string, data: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) falhou("Data inválida");
+  const supabase = await createClient();
+  const { error } = await supabase.from("processo_checklist").update({ feito_em: `${data}T12:00:00-03:00` }).eq("id", id).eq("feito", true);
+  if (error) falhou(error.message);
+  revalidatePath("/", "layout");
+}
+
 export async function alterarResponsavelItemChecklist(id: string, responsavel_id: string | null) {
   const supabase = await createClient();
   const { error } = await supabase.from("processo_checklist").update({ responsavel_id: responsavel_id || null }).eq("id", id);
