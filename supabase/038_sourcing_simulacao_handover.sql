@@ -59,15 +59,8 @@ update public.etapas
                                         where tipo = 'equipe' and public.pc_normaliza(split_part(trim(nome), ' ', 1)) = 'alycia'), '{}')
  where nome = 'Simulação' and coalesce(array_length(responsaveis_padrao, 1), 0) = 0;
 
--- 3. Prazos: Sourcing 15 em todos os planos (0 no plano Simulação, que não tem sourcing); Simulação 5
-update public.etapas
-   set prazo_dias_uteis = 15, prazo_flex = 15, prazo_full = 15, prazo_premium = 15, prazo_simulacao = 0
- where nome = 'Sourcing';
-update public.etapas
-   set prazo_dias_uteis = 5, prazo_flex = null, prazo_full = null, prazo_premium = null, prazo_simulacao = null
- where nome = 'Simulação';
-
--- 4. Checklists novos (só na primeira vez) ------------------------------------------------
+-- 3/4. Prazos e checklists novos (só na primeira vez) ------------------------------------
+--   Sourcing 15 d.u. em todos os planos (0 no plano Simulação, que não tem sourcing); Simulação 5
 do $$
 declare v_src int; v_sim int;
 begin
@@ -76,6 +69,15 @@ begin
   if exists (select 1 from public.checklist_modelo where etapa_id = v_src and titulo = 'Busca de fornecedores') then
     return;
   end if;
+
+  update public.etapas
+     set prazo_dias_uteis = 15, prazo_flex = 15, prazo_full = 15, prazo_premium = 15, prazo_simulacao = 0,
+         prazo_com_certificacao = null
+   where id = v_src;
+  update public.etapas
+     set prazo_dias_uteis = 5, prazo_flex = null, prazo_full = null, prazo_premium = null, prazo_simulacao = null,
+         prazo_com_certificacao = null
+   where id = v_sim;
 
   update public.checklist_modelo set ativo = false where etapa_id in (v_src, v_sim) and ativo;
 
@@ -117,10 +119,6 @@ begin
     from generate_series(1, v_seg) g
   on conflict (processo_id, ordem) do nothing;
 end $$;
-
-update public.processo_segmentos s set meta_fornecedores = 2
-  from public.processos p
- where p.id = s.processo_id and p.plano = 'Flex' and p.status in ('ativo', 'pausado') and s.meta_fornecedores = 1;
 
 -- 6. Distribuição: no plano Simulação pula o Sourcing ---------------------------------------
 create or replace function public.direcionar_projeto(p_processo_id uuid, p_responsavel uuid)
@@ -211,6 +209,9 @@ begin
   if not exists (select 1 from public.processos where id = p_processo_id and status = 'ativo') then
     raise exception 'Só dá para recotar um processo ativo';
   end if;
+  if exists (select 1 from public.processos where id = p_processo_id and plano = 'Simulação') then
+    raise exception 'O plano Simulação não tem sourcing para recotar';
+  end if;
 
   select * into v_atual from public.processo_etapas
    where processo_id = p_processo_id and status = 'em_andamento' order by ordem limit 1;
@@ -267,8 +268,8 @@ begin
 end $$;
 
 -- 8. Criar processo já com os dados da solicitação ------------------------------------------
-drop function if exists public.criar_processo_completo(text, text, text, boolean, uuid, text, text);
-create or replace function public.criar_processo_completo(
+--    Nome novo (a criar_processo_completo antiga continua, então a ordem SQL/deploy não quebra nada)
+create or replace function public.criar_processo_solicitacao(
   p_cliente text, p_plano text, p_descricao text default null, p_certificacao boolean default false,
   p_cliente_id uuid default null, p_contato text default null, p_gerenciamento text default null,
   p_dados jsonb default null)
@@ -292,8 +293,8 @@ begin
   perform set_config('pc.rpc', 'off', true);
   return v_id;
 end $$;
-revoke all on function public.criar_processo_completo(text, text, text, boolean, uuid, text, text, jsonb) from public, anon;
-grant execute on function public.criar_processo_completo(text, text, text, boolean, uuid, text, text, jsonb) to authenticated;
+revoke all on function public.criar_processo_solicitacao(text, text, text, boolean, uuid, text, text, jsonb) from public, anon;
+grant execute on function public.criar_processo_solicitacao(text, text, text, boolean, uuid, text, text, jsonb) to authenticated;
 
 -- 9. Processos em andamento (só na primeira vez: enquanto o Onboarding ainda está ativo) ----
 do $$
@@ -304,6 +305,10 @@ begin
   end if;
 
   update public.etapas set ativo = false where nome = 'Onboarding';
+
+  update public.processo_segmentos s set meta_fornecedores = 2
+    from public.processos p
+   where p.id = s.processo_id and p.plano = 'Flex' and p.status in ('ativo', 'pausado') and s.meta_fornecedores = 1;
 
   perform set_config('pc.rpc', 'on', true);
 
@@ -330,6 +335,15 @@ begin
   for r in select id from public.processos where status in ('ativo', 'pausado') loop
     perform public.sincronizar_checklist(r.id);
   end loop;
+  -- quem já estava na Apresentação já teve a simulação montada: Cotação e Montagem entram feitas
+  update public.processo_checklist c
+     set feito = true, feito_em = now()
+    from public.processo_etapas pe, public.processos p, public.checklist_modelo m
+   where pe.id = c.processo_etapa_id and p.id = pe.processo_id and m.id = c.modelo_id
+     and pe.nome = 'Simulação' and pe.status = 'em_andamento' and p.status in ('ativo', 'pausado')
+     and not c.feito and m.titulo in ('Cotação · Solicitação de frete internacional',
+                                      'Cotação · Solicitação de frete rodoviário', 'Montagem · Montagem da simulação');
+
   for r in
     select pe.id from public.processo_etapas pe join public.processos p on p.id = pe.processo_id
      where pe.status = 'em_andamento' and p.status in ('ativo', 'pausado') and pe.nome in ('Sourcing', 'Simulação')

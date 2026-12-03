@@ -28,7 +28,7 @@ function dadosSolicitacao(fd: FormData) {
 
 export async function criarProcesso(fd: FormData) {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("criar_processo_completo", {
+  const { data, error } = await supabase.rpc("criar_processo_solicitacao", {
     p_cliente: txt(fd, "cliente"),
     p_plano: txt(fd, "plano"),
     p_descricao: txt(fd, "descricao"),
@@ -45,7 +45,7 @@ export async function criarProcesso(fd: FormData) {
 
 export async function criarProcessoComId(fd: FormData): Promise<{ ok: true; id: string } | { ok: false; erro: string }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("criar_processo_completo", {
+  const { data, error } = await supabase.rpc("criar_processo_solicitacao", {
     p_cliente: txt(fd, "cliente"),
     p_plano: txt(fd, "plano"),
     p_descricao: txt(fd, "descricao"),
