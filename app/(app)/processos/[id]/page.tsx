@@ -5,6 +5,8 @@ import { base, duracaoUteis } from "@/lib/dados";
 import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
 import FornecedoresProcesso from "@/components/processos/FornecedoresProcesso";
+import PedidoFrete from "@/components/processos/PedidoFrete";
+import { PASTAS, pastaDe } from "@/lib/pastas";
 import { dataBR, dataHoraBR, nomeExibicao, nomesResponsaveis, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
 import { normaliza } from "@/lib/login";
 import { addDiasUteis, diasUteisEntre, paraDataBR } from "@/lib/diasUteis";
@@ -28,18 +30,18 @@ import Anexos, { type GrupoAnexos } from "@/components/anexos/Anexos";
 import { podeEditarEtapa, podeMarcarItem, responsaveisDoItem } from "@/lib/permissoes";
 import { CircleStop, Lock, Pause, Play, RefreshCcw as Recotar } from "lucide-react";
 import {
-  alterarPrazo, alterarResponsaveis, avancarProcesso, cancelarProcesso, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
+  alterarPrazo, alterarResponsaveis, salvarOrdem, avancarProcesso, cancelarProcesso, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DetalheProcesso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; etapa?: string; erro?: string }> }) {
+export default async function DetalheProcesso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; etapa?: string; erro?: string; pasta?: string }> }) {
   const { id } = await params;
-  const { tab: tabParam = "checklist", etapa: etapaParam, erro } = await searchParams;
+  const { tab: tabParam = "checklist", etapa: etapaParam, erro, pasta: pastaParam } = await searchParams;
   const tab = tabParam === "anexos" ? "documentos" : tabParam === "emails" ? "checklist" : tabParam;   // Anexos virou Documentos; E-mails saiu
   const { supabase, user, perfis, mapaPerfis, feriados, hoje } = await base();
 
-  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }] = await Promise.all([
+  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
     supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem"),
     supabase.from("processo_eventos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
@@ -51,6 +53,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     supabase.from("processo_fornecedores").select("*").eq("processo_id", id).order("created_at"),
     supabase.from("fornecedores").select("id,nome,produto").order("nome").limit(2000),
     supabase.from("processos").select("clientes(cliente_radar(*))").eq("id", id).maybeSingle(),
+    supabase.from("processo_ordem").select("*").eq("processo_id", id).maybeSingle(),   // RLS: só quem tem acesso ao Handover
   ]);
   const segmentos = (segmentosData ?? []) as Segmento[];
   const respItens: Record<number, string> = Object.fromEntries(((modelosResp ?? []) as { id: number; responsaveis: string[]; responsaveis_label: string | null }[])
@@ -109,7 +112,25 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     }
   }
 
-  const comentarios = eventos.filter((e) => e.tipo === "comentario");
+  // pastas de comentários: Geral, Simulação (fretes e montagem), Handover e Pré-Embarque (restritas)
+  const veHandover = !!(eu?.admin || eu?.acesso_handover);
+  const vePre = !!(eu?.admin || eu?.acesso_pre_embarque);
+  const pastasVisiveis = PASTAS.filter((pa) =>
+    (pa.grupo !== "Simulação" || p.plano !== "Handover") && (pa.restrita !== "handover" || veHandover) && (pa.restrita !== "pre" || vePre));
+  const pasta = pastasVisiveis.find((pa) => pa.chave === (pastaParam || null)) ?? pastasVisiveis[0];
+  const todosComentarios = eventos.filter((e) => e.tipo === "comentario" || e.tipo === "solicitacao_frete");
+  const comentarios = todosComentarios.filter((e) => (e.topico ?? null) === pasta.chave);
+  const contaPasta = (chave: string | null) => todosComentarios.filter((e) => (e.topico ?? null) === chave).length;
+  const ordem = ordemData as { fechada_em: string; valor_ci: number | null; valor_total: number | null; valor_gerenciamento: number | null; observacoes: string | null } | null;
+  const temOrdem = veHandover && (!!ordem || p.plano === "Handover" || ["Handover", "Pré-Embarque"].includes(atual?.nome ?? ""));
+  let nOrdemCliente: number | null = null;
+  if (tabParam === "ordem" && ordem) {
+    const { data: ordensCli } = await supabase.from("processo_ordem").select("processo_id, fechada_em, processos!inner(cliente_id)")
+      .eq("processos.cliente_id", p.cliente_id).lte("fechada_em", ordem.fechada_em);
+    nOrdemCliente = (ordensCli ?? []).length || 1;
+  }
+  const iniciaisFrete: Record<string, string> = { cnpj: p.cnpj ?? "", mercadoria: p.produtos ?? "", produto: p.produtos ?? "", cliente: p.cliente };
+  const pastaHref = (chave: string | null) => `/processos/${id}?tab=comentarios${chave ? `&pasta=${chave}` : ""}`;
   const anexos = (anexosData ?? []) as Anexo[];
   // anexos enviados junto com comentários: links assinados (bucket privado) só quando a aba está aberta
   const urlsAnexos = new Map<string, string>();
@@ -123,7 +144,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const nomesPessoas = perfis.map((pf) => nomeExibicao(pf.nome ?? pf.email)).filter(Boolean);
   const pessoasMencao = perfis.filter((pf) => pf.id !== user.id).map((pf) => ({ id: pf.id, nome: nomeExibicao(pf.nome ?? pf.email) })).filter((x) => x.nome);
   const comentariosView: ComentarioView[] = comentarios.map((c) => ({
-    id: c.id, texto: c.texto, created_at: c.created_at,
+    id: c.id, texto: c.texto, created_at: c.created_at, pedido: c.tipo === "solicitacao_frete",
     autor: c.autor ? nomeExibicao(mapaPerfis.get(c.autor)?.nome ?? mapaPerfis.get(c.autor)?.email) || null : null,
     anexos: anexos.filter((a) => a.evento_id === c.id).map((a) => ({ id: a.id, nome: a.nome, tamanho: a.tamanho, tipo_mime: a.tipo_mime, url: urlsAnexos.get(a.caminho) ?? null })),
   }));
@@ -436,7 +457,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   </form>
                 </Modal>
                 </>)}
-                <Link href={tabHref("comentarios")} className="text-xs text-primary-2 hover:underline">Arquivos e recados: aba Comentários</Link>
+                <Link href={atual.nome === "Simulação" ? pastaHref("simulacao:frete_int") : atual.nome === "Handover" && veHandover ? pastaHref("handover:documentacao") : atual.nome === "Pré-Embarque" && vePre ? pastaHref("pre:documentos") : tabHref("comentarios")}
+                  className="text-xs text-primary-2 hover:underline">
+                  {atual.nome === "Simulação" ? "Pedidos de frete, planilha e feedback: pastas da Simulação" : ["Handover", "Pré-Embarque"].includes(atual.nome) ? `Documentos: pastas do ${atual.nome}` : "Arquivos e recados: aba Comentários"}
+                </Link>
               </div>
             </section>
           )}
@@ -449,7 +473,8 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 { chave: "segmentos", rotulo: "Segmentos", href: tabHref("segmentos"), contagem: segmentos.length || undefined },
                 { chave: "fornecedores", rotulo: "Fornecedores", href: tabHref("fornecedores"), contagem: fornecedoresProc.length || undefined },
                 ...(anexosAntigos.length || tab === "documentos" ? [{ chave: "documentos", rotulo: "Arquivos antigos", href: tabHref("documentos"), contagem: anexosAntigos.length || undefined }] : []),
-                { chave: "comentarios", rotulo: "Comentários", href: tabHref("comentarios"), contagem: comentarios.length || undefined },
+                { chave: "comentarios", rotulo: "Comentários", href: tabHref("comentarios"), contagem: todosComentarios.length || undefined },
+                ...(temOrdem ? [{ chave: "ordem", rotulo: "Ordem", href: tabHref("ordem") }] : []),
                 { chave: "historico", rotulo: "Histórico", href: tabHref("historico") },
                 { chave: "dados", rotulo: "Dados", href: tabHref("dados") },
               ]} />
@@ -553,12 +578,61 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               )}
 
               {tab === "comentarios" && (
-                <div className="space-y-4">
-                  <ComentarForm processoId={p.id} pessoas={pessoasMencao} />
-                  {comentariosView.length ? (
-                    <ListaComentarios itens={comentariosView} nomesPessoas={nomesPessoas} />
-                  ) : <EmptyState compacto titulo="Nenhum comentário ainda" />}
+                <div className="grid gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
+                  <nav aria-label="Pastas" className="space-y-3">
+                    {(["Geral", "Simulação", "Handover", "Pré-Embarque"] as const).map((g) => {
+                      const doGrupo = pastasVisiveis.filter((pa) => pa.grupo === g);
+                      if (!doGrupo.length) return null;
+                      return (
+                        <div key={g}>
+                          {g !== "Geral" && <p className="eyebrow mb-1 flex items-center gap-1">{g}{doGrupo[0].restrita && <Lock size={10} />}</p>}
+                          <ul className="space-y-0.5">
+                            {doGrupo.map((pa) => {
+                              const n = contaPasta(pa.chave);
+                              const on = pa.chave === pasta.chave;
+                              return (
+                                <li key={pa.chave ?? "geral"}>
+                                  <Link prefetch={false} scroll={false} href={pastaHref(pa.chave)} aria-current={on ? "page" : undefined}
+                                    className={`flex h-8 items-center justify-between rounded-md px-2.5 text-[13px] ${on ? "bg-primary-soft font-medium text-primary" : "text-ink hover:bg-sunken"}`}>
+                                    {pa.rotulo}{n > 0 && <span className="num text-[11px] text-muted">{n}</span>}
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </nav>
+                  <div className="min-w-0 space-y-4">
+                    <div>
+                      <p className="text-[13px] font-semibold text-ink">{pasta.grupo !== "Geral" ? `${pasta.grupo} · ` : ""}{pasta.rotulo}</p>
+                      <p className="text-xs text-muted">{pasta.dica}{pasta.restrita ? (pasta.restrita === "handover" ? " Só quem tem acesso ao Handover vê esta pasta." : " Só quem tem acesso ao Pré-Embarque vê esta pasta.") : ""}</p>
+                    </div>
+                    {pasta.frete && pasta.chave && <PedidoFrete processoId={p.id} tipo={pasta.frete} topico={pasta.chave} iniciais={iniciaisFrete} />}
+                    <ComentarForm key={pasta.chave ?? "geral"} processoId={p.id} pessoas={pessoasMencao} topico={pasta.chave} />
+                    {comentariosView.length ? (
+                      <ListaComentarios itens={comentariosView} nomesPessoas={nomesPessoas} />
+                    ) : <EmptyState compacto titulo="Nada nesta pasta ainda" />}
+                  </div>
                 </div>
+              )}
+
+              {tab === "ordem" && temOrdem && (
+                <form action={salvarOrdem} className="grid max-w-4xl gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <input type="hidden" name="processo_id" value={p.id} />
+                  <p className="text-xs text-muted md:col-span-2 xl:col-span-4">
+                    Dados da ordem para o acompanhamento da liderança (página Ordens). Só quem tem acesso ao Handover vê.
+                    {nOrdemCliente ? <> Esta é a <strong className="text-ink">{nOrdemCliente}ª ordem</strong> de {p.cliente}.</> : null}
+                  </p>
+                  <div><label className="label" htmlFor="o-data">Ordem fechada em</label><input id="o-data" type="date" name="fechada_em" defaultValue={ordem?.fechada_em ?? hoje} className="input" /></div>
+                  <div><label className="label" htmlFor="o-ci">Valor da CI (US$)</label><input id="o-ci" name="valor_ci" inputMode="decimal" defaultValue={ordem?.valor_ci != null ? String(ordem.valor_ci).replace(".", ",") : ""} className="input" placeholder="0,00" /></div>
+                  <div><label className="label" htmlFor="o-total">Valor total do processo (R$)</label><input id="o-total" name="valor_total" inputMode="decimal" defaultValue={ordem?.valor_total != null ? String(ordem.valor_total).replace(".", ",") : ""} className="input" placeholder="da estimativa fechada" /></div>
+                  <div><label className="label" htmlFor="o-ger">Gerenciamento (R$)</label><input id="o-ger" name="valor_gerenciamento" inputMode="decimal" defaultValue={ordem?.valor_gerenciamento != null ? String(ordem.valor_gerenciamento).replace(".", ",") : ""} className="input" placeholder="0,00" /></div>
+                  <div className="md:col-span-2 xl:col-span-4"><label className="label" htmlFor="o-obs">Observações</label><textarea id="o-obs" name="observacoes" rows={2} defaultValue={ordem?.observacoes ?? ""} className="textarea" /></div>
+                  <p className="text-xs text-muted md:col-span-2 xl:col-span-4">Tipo de ordem: <strong className="text-ink">{p.gerenciamento ? GERENCIAMENTO_LABEL[p.gerenciamento] : "não definido (aba Dados)"}</strong> · Produto: <strong className="text-ink">{p.produtos ?? "—"}</strong></p>
+                  <div className="md:col-span-2 xl:col-span-4"><SubmitButton>Salvar ordem</SubmitButton></div>
+                </form>
               )}
 
               {tab === "historico" && (
@@ -615,7 +689,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   <p className="eyebrow mt-2 md:col-span-2 xl:col-span-4">Serviço</p>
                   <div>
                     <label className="label">Plano</label>
-                    <select name="plano" defaultValue={p.plano ?? ""} className="input"><option value="">—</option><option>Flex</option><option>Full</option><option>Premium</option><option>Simulação</option></select>
+                    <select name="plano" defaultValue={p.plano ?? ""} className="input"><option value="">—</option><option>Flex</option><option>Full</option><option>Premium</option><option>Simulação</option><option>Handover</option></select>
                   </div>
                   <div>
                     <label className="label">Tipo de ordem</label>

@@ -13,6 +13,7 @@ import {
   alterarMinhaSenha, removerFeriado, salvarEmailModelo, salvarEtapa, salvarFeriado, salvarItemChecklist, salvarMeuPerfil,
   salvarOrdemEtapas, salvarResponsaveisPadrao, salvarTexto, definirPessoa,
 } from "@/app/actions";
+import { salvarAcessos } from "@/app/acessos-actions";
 import { adicionarPessoa, criarContasDoFluxo, resetarSenha } from "@/app/contas";
 
 export const dynamic = "force-dynamic";
@@ -174,8 +175,8 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
                 <Secao titulo="Usuários" descricao="Login = primeiro nome · senha inicial = primeiro nome + 2026. A troca de senha é obrigatória no primeiro acesso."
                   acoes={<form action={criarContasDoFluxo}><SubmitButton className="btn-ghost" confirmar="Criar as contas de todos os responsáveis do fluxo que ainda não têm conta?">Criar contas do fluxo</SubmitButton></form>}>
                   <div className="scroll-x">
-                    <table className="table-base min-w-[640px]">
-                      <thead><tr><th>Pessoa</th><th>Login</th><th>Etapas</th><th>Cargo e acesso</th><th className="text-right">Ações</th></tr></thead>
+                    <table className="table-base min-w-[900px]">
+                      <thead><tr><th>Pessoa</th><th>Login</th><th>Etapas</th><th>Cargo e acesso</th><th>Acessos</th><th className="text-right">Ações</th></tr></thead>
                       <tbody>
                         {perfis.map((p) => (
                           <tr key={p.id}>
@@ -191,6 +192,24 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
                                 <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="admin" defaultChecked={!!p.admin} /> Admin</label>
                                 <SubmitButton className="btn-quiet h-7 text-xs">Salvar</SubmitButton>
                               </form>
+                            </td>
+                            <td>
+                              {admin ? (
+                                <form action={salvarAcessos} className="flex flex-wrap items-center gap-2">
+                                  <input type="hidden" name="id" value={p.id} />
+                                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="acesso_handover" defaultChecked={!!p.acesso_handover} /> Handover e Ordens</label>
+                                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="acesso_pre_embarque" defaultChecked={!!p.acesso_pre_embarque} /> Pré-Embarque</label>
+                                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="lider" defaultChecked={!!p.lider} /> Liderança</label>
+                                  <SubmitButton className="btn-quiet h-7 text-xs">Salvar acessos</SubmitButton>
+                                </form>
+                              ) : (
+                                <span className="flex flex-wrap gap-1">
+                                  {[[p.acesso_handover, "Handover e Ordens"], [p.acesso_pre_embarque, "Pré-Embarque"], [p.lider, "Liderança"]].filter(([v]) => v).map(([, r]) => (
+                                    <span key={String(r)} className="rounded-full bg-sunken px-2 py-0.5 text-[11px] text-muted">{r}</span>
+                                  ))}
+                                  {!p.acesso_handover && !p.acesso_pre_embarque && !p.lider && <span className="text-xs text-subtle">—</span>}
+                                </span>
+                              )}
                             </td>
                             <td className="text-right">
                               {p.usuario && (

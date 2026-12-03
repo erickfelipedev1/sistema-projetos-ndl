@@ -1,4 +1,4 @@
-export type Profile = { id: string; nome: string | null; email: string | null; cargo?: string | null; usuario?: string | null; tipo?: "equipe" | "cliente"; cliente_id?: string | null; admin?: boolean };
+export type Profile = { id: string; nome: string | null; email: string | null; cargo?: string | null; usuario?: string | null; tipo?: "equipe" | "cliente"; cliente_id?: string | null; admin?: boolean; acesso_handover?: boolean; acesso_pre_embarque?: boolean; lider?: boolean };
 
 export type Etapa = {
   id: number;
@@ -122,6 +122,8 @@ export type Evento = {
   tipo: string;
   texto: string;
   created_at: string;
+  topico?: string | null;
+  dados?: Record<string, unknown> | null;
 };
 
 export type Desempenho = {

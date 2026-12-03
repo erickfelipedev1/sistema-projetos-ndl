@@ -4,7 +4,7 @@ import { relativo } from "@/lib/status";
 import { bytesTexto } from "@/lib/format";
 
 export type ComentarioView = {
-  id: number; texto: string; created_at: string; autor: string | null;
+  id: number; texto: string; created_at: string; autor: string | null; pedido?: boolean;
   anexos: { id: string; nome: string; tamanho: number | null; tipo_mime: string | null; url: string | null }[];
 };
 
@@ -27,7 +27,7 @@ export default function ListaComentarios({ itens, nomesPessoas }: { itens: Comen
         <li key={c.id} className="flex gap-3">
           <Avatar nome={c.autor} tamanho={28} />
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px]"><strong className="font-semibold text-ink">{c.autor ?? "Sistema"}</strong> <span className="text-muted">· {relativo(c.created_at)}</span></p>
+            <p className="text-[12.5px]"><strong className="font-semibold text-ink">{c.autor ?? "Sistema"}</strong> <span className="text-muted">· {relativo(c.created_at)}</span>{c.pedido && <span className="chip ml-1.5 bg-primary-soft text-primary">Pedido de cotação</span>}</p>
             <p className="mt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap text-ink">{comMencoes(c.texto, nomesPessoas)}</p>
             {c.anexos.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">

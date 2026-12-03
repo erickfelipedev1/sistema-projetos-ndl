@@ -11,7 +11,7 @@ export async function base() {
   const user = session?.user;
   const [{ data: etapas }, { data: perfis }, { data: feriados }] = await Promise.all([
     supabase.from("etapas").select("*").order("ordem"),
-    supabase.from("profiles").select("id,nome,email,cargo,usuario,admin").eq("tipo", "equipe").order("nome"),
+    supabase.from("profiles").select("id,nome,email,cargo,usuario,admin,acesso_handover,acesso_pre_embarque,lider").eq("tipo", "equipe").order("nome"),
     supabase.from("feriados").select("data"),
   ]);
   const listaPerfis = (perfis ?? []) as Profile[];

@@ -11,6 +11,7 @@ export const PLANO_ESTILO: Record<string, string> = {
   Full: "bg-[#e9eef6] text-[#123b63]",
   Premium: "bg-[#123b63] text-white",
   "Simulação": "bg-[#fff1e6] text-[#b4530b]",
+  Handover: "bg-[#e8f5ee] text-[#1f6b43]",
 };
 
 export function PlanoTag({ plano }: { plano: string | null }) {

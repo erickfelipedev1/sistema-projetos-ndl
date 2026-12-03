@@ -14,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = session?.user;
   if (!user) redirect("/login");
   const [{ data: perfil }, { count: ativos }, { data: minhas }, { data: conversas }, { count: demandas }, { data: projetosAtuais }] = await Promise.all([
-    supabase.from("profiles").select("nome,cargo,trocar_senha,tipo").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("nome,cargo,trocar_senha,tipo,admin,acesso_handover,lider").eq("id", user.id).maybeSingle(),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "ativo"),
     supabase.from("v_etapas_atuais").select("atrasada").contains("responsaveis", [user.id]),
     supabase.rpc("chat_conversas"),
@@ -33,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           nome={nomeExibicao(perfil?.nome ?? user?.email)}
           cargo={perfil?.cargo ?? null}
           contagens={{ ativos: ativos ?? 0, minhas: minhas?.length ?? 0, atrasadasMinhas: (minhas ?? []).filter((m) => m.atrasada).length, chat: naoLidas, demandas: demandas ?? 0, sourcing: aguardandoSourcing }}
+          acessos={{ ordens: !!(perfil?.admin || perfil?.acesso_handover), lideranca: !!(perfil?.admin || perfil?.lider) }}
           sair={sair}
         />
       </Suspense>

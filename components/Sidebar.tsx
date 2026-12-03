@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BookOpen, Building2, ChevronDown, LayoutDashboard, ListChecks, Mail, MessagesSquare, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
+import { BarChart3, BookOpen, Receipt, Building2, ChevronDown, LayoutDashboard, ListChecks, Mail, MessagesSquare, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
 import Avatar from "@/components/ui/Avatar";
 import Image from "next/image";
 
 type Contagens = { ativos: number; minhas: number; atrasadasMinhas: number; chat: number; demandas: number; sourcing: number };
 
-export default function Sidebar({ nome, cargo, contagens, sair }: { nome: string; cargo: string | null; contagens: Contagens; sair: () => void }) {
+export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nome: string; cargo: string | null; contagens: Contagens; acessos?: { ordens?: boolean; lideranca?: boolean }; sair: () => void }) {
   const path = usePathname();
   const sp = useSearchParams();
   const visao = sp.get("visao") ?? "ativos";
@@ -61,6 +61,8 @@ export default function Sidebar({ nome, cargo, contagens, sair }: { nome: string
           extra={contagens.minhas > 0 ? (
             <span className={`num hidden rounded px-1.5 text-[11px] font-semibold lg:inline ${contagens.atrasadasMinhas > 0 ? "bg-bad text-white" : "bg-white/15 text-white"}`}>{contagens.minhas}</span>
           ) : null} />
+        {acessos?.ordens && <Item href="/ordens" icone={Receipt} rotulo="Ordens" ativo={path.startsWith("/ordens")} />}
+        {acessos?.lideranca && <Item href="/lideranca" icone={BarChart3} rotulo="Liderança" ativo={path.startsWith("/lideranca")} />}
         <Item href="/clientes" icone={Building2} rotulo="Clientes" ativo={path.startsWith("/clientes")} />
         <Item href="/fornecedores" icone={Truck} rotulo="Fornecedores" ativo={path.startsWith("/fornecedores")} />
         <Item href="/chat" icone={MessagesSquare} rotulo="Chat e demandas" ativo={path.startsWith("/chat")}

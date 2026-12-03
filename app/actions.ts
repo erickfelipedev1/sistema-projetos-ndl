@@ -111,14 +111,35 @@ export async function alterarResponsaveis(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function comentarProcesso(processoId: string, texto: string, mencionados: string[]): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
+export async function comentarProcesso(processoId: string, texto: string, mencionados: string[], topico: string | null = null, dados: Record<string, unknown> | null = null): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("comentar_processo", {
-    p_processo_id: processoId, p_texto: texto, p_mencionados: mencionados,
+  const { data, error } = await supabase.rpc("comentar_processo_topico", {
+    p_processo_id: processoId, p_texto: texto, p_mencionados: mencionados, p_topico: topico, p_dados: dados,
   });
   if (error) return { ok: false, erro: error.message };
   revalidatePath(`/processos/${processoId}`);
   return { ok: true, id: Number(data) };
+}
+
+/** dados da ordem (Handover) — a RLS só deixa quem tem acesso ao Handover */
+export async function salvarOrdem(fd: FormData) {
+  const supabase = await createClient();
+  const id = txt(fd, "processo_id");
+  const valor = (k: string) => {
+    const t = txt(fd, k).replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
+    return t === "" || Number.isNaN(Number(t)) ? null : Number(t);
+  };
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from("processo_ordem").upsert({
+    processo_id: id,
+    fechada_em: txt(fd, "fechada_em") || new Date().toISOString().slice(0, 10),
+    valor_ci: valor("valor_ci"), valor_total: valor("valor_total"), valor_gerenciamento: valor("valor_gerenciamento"),
+    observacoes: txt(fd, "observacoes") || null,
+    updated_at: new Date().toISOString(), updated_by: user?.id ?? null,
+  });
+  if (error) falhou(error.message);
+  revalidatePath(`/processos/${id}`);
+  revalidatePath("/ordens");
 }
 
 export async function comentar(fd: FormData) {

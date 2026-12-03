@@ -9,7 +9,7 @@ import { enviarArquivosProcesso, LIMITE_MB, tamanhoTexto } from "@/components/an
 type Pessoa = { id: string; nome: string };
 
 /** campo de comentário com @menção (autocompletar) e anexos de fotos/documentos */
-export default function ComentarForm({ processoId, pessoas }: { processoId: string; pessoas: Pessoa[] }) {
+export default function ComentarForm({ processoId, pessoas, topico = null }: { processoId: string; pessoas: Pessoa[]; topico?: string | null }) {
   const router = useRouter();
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
@@ -56,7 +56,7 @@ export default function ComentarForm({ processoId, pessoas }: { processoId: stri
     setEnviando(true);
     // só notifica quem continua citado no texto
     const ids = mencionados.filter((p) => corpo.includes(`@${p.nome}`)).map((p) => p.id);
-    const r = await comentarProcesso(processoId, corpo, ids);
+    const r = await comentarProcesso(processoId, corpo, ids, topico);
     if (!r.ok) { setEnviando(false); return setErro(r.erro); }
     const falhas = arquivos.length ? await enviarArquivosProcesso(processoId, arquivos, r.id) : [];
     setTexto(""); setMencionados([]); setArquivos([]); setEnviando(false);
@@ -122,7 +122,7 @@ export default function ComentarForm({ processoId, pessoas }: { processoId: stri
           <input ref={arquivoRef} type="file" multiple className="hidden" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.zip"
             onChange={(e) => { setArquivos((a) => [...a, ...Array.from(e.target.files ?? [])]); if (arquivoRef.current) arquivoRef.current.value = ""; }} />
           <button type="button" className="btn-ghost h-8 text-xs" disabled={enviando} onClick={() => arquivoRef.current?.click()}><Paperclip size={14} /> Anexar foto ou arquivo</button>
-          <span className="hidden text-[11px] text-muted sm:inline">Ctrl+Enter envia · quem for mencionado recebe aviso no chat</span>
+          <span className="hidden text-[11px] text-muted sm:inline">Ctrl+Enter envia · quem for mencionado recebe aviso no sino</span>
         </div>
         <button type="button" className="btn-primary" onClick={enviar} disabled={enviando}>{enviando ? (arquivos.length ? "Enviando…" : "Comentando…") : "Comentar"}</button>
       </div>

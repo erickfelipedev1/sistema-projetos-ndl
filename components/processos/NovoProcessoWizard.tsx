@@ -98,14 +98,16 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
   const fer = useMemo(() => new Set(feriados), [feriados]);
   const calc = useMemo(() => {
     let data = dataInicio || hoje;
-    const linhas = etapas.filter((e) => e.tipo !== "final").map((e) => {
+    const ordHandover = etapas.find((e) => e.nome === "Handover")?.ordem ?? 0;
+    // plano Handover já começa no Handover
+    const linhas = etapas.filter((e) => e.tipo !== "final" && (plano !== "Handover" || e.ordem >= ordHandover)).map((e) => {
       const p = prazoDe(e, plano, cert === "sim") ?? 0;
       data = addDiasUteis(data, p, fer);
       return { ...e, p, ate: data };
     });
     const tarefas = itens.filter((i) => etapas.some((e) => e.id === i.etapa_id) && (!i.condicao || i.condicao === ger) && (!i.planos || i.planos.includes(plano))).length;
     // prazo do projeto vai até o fim da Simulação (o Handover só existe se o cliente fechar)
-    const fimProjeto = linhas.find((l) => l.nome === "Simulação")?.ate ?? data;
+    const fimProjeto = linhas.find((l) => l.nome === (plano === "Handover" ? "Handover" : "Simulação"))?.ate ?? data;
     return { linhas, previsao: fimProjeto, total: diasUteisEntre(dataInicio || hoje, fimProjeto, fer), tarefas };
   }, [etapas, plano, cert, ger, itens, hoje, fer, dataInicio]);
 
@@ -224,14 +226,14 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
               <div><h2 className="text-[15px] font-semibold">Configuração</h2><p className="text-xs text-muted">Define os prazos e o checklist do processo.</p></div>
               <fieldset>
                 <legend className="label">Plano</legend>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {etapas.some((e) => e.flex != null) ? ["Flex", "Full", "Premium", "Simulação"].map((p) => {
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {etapas.some((e) => e.flex != null) ? ["Flex", "Full", "Premium", "Simulação", "Handover"].map((p) => {
                     const e = etapas.find((x) => x.flex != null)!;
                     const sim = etapas.find((x) => x.nome === "Simulação");
                     const forn = p === "Flex" ? "2 fornecedores" : p === "Full" ? "3 fornecedores" : p === "Premium" ? "2 por segmento" : "";
-                    return <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p === "Simulação" ? "Simulação" : `Sourcing ${p}`}
-                      sub={p === "Simulação" ? `Sem sourcing · só a simulação (${sim ? prazoDe(sim, p, false) : "—"} d.u.)` : `${forn} · sourcing em ${prazoDe(e, p, false)} d.u.`} />;
-                  }) : ["Flex", "Full", "Premium", "Simulação"].map((p) => <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p} />)}
+                    return <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p === "Simulação" || p === "Handover" ? p : `Sourcing ${p}`}
+                      sub={p === "Handover" ? "Só a ordem: o cliente já chega fechando" : p === "Simulação" ? `Sem sourcing · só a simulação (${sim ? prazoDe(sim, p, false) : "—"} d.u.)` : `${forn} · sourcing em ${prazoDe(e, p, false)} d.u.`} />;
+                  }) : ["Flex", "Full", "Premium", "Simulação", "Handover"].map((p) => <Opcao key={p} nome="plano_r" valor={p} atual={plano} onChange={setPlano} titulo={p} />)}
                 </div>
               </fieldset>
               <fieldset>
@@ -274,7 +276,7 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
 
           {passo === 3 && (
             <div className="space-y-4">
-              <div><h2 className="text-[15px] font-semibold">Revisão</h2><p className="text-xs text-muted">Confira antes de criar. A primeira etapa (Distribuição) começa hoje.</p></div>
+              <div><h2 className="text-[15px] font-semibold">Revisão</h2><p className="text-xs text-muted">Confira antes de criar. {plano === "Handover" ? "O processo já começa no Handover." : "A primeira etapa (Distribuição) começa hoje."}</p></div>
               <dl className="grid gap-x-6 gap-y-2 rounded-md border border-line px-4 py-3 text-[13px] sm:grid-cols-2">
                 {[["Empresa", `${empresa || "—"}${empresa && !clienteSel ? " (novo)" : ""}`], ["Nome do cliente", contato || "—"], ["CNPJ", cnpj || "—"], ["E-mail", email || "—"], ["Produtos", produtos || "—"],
                   ["Início", dataBR(dataInicio)], ["Entrega", dataEntrega ? dataBR(dataEntrega) : "—"], ["Plano", plano], ["Certificação", cert === "sim" ? "Sim" : "Não"],
@@ -319,7 +321,7 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
         <div className="card-header"><h2 className="card-title">Resumo do processo</h2></div>
         <dl className="divide-y divide-line text-[13px]">
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Início</dt><dd className="num text-ink">{dataBR(dataInicio || hoje)}</dd></div>
-          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Entregar o projeto até</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
+          <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">{plano === "Handover" ? "Prazo do Handover" : "Entregar o projeto até"}</dt><dd className="num font-semibold text-ink">{dataBR(calc.previsao)}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Duração prevista</dt><dd className="num text-ink">{calc.total} dias úteis</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Etapas</dt><dd className="num text-ink">{etapas.length}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt className="text-muted">Responsáveis</dt><dd className="num text-ink">{new Set(etapas.flatMap((e) => e.responsaveis)).size}</dd></div>
