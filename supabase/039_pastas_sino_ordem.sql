@@ -325,6 +325,9 @@ declare v_ord int; v_et public.etapas; r record;
 begin
   if exists (select 1 from public.etapas where nome = 'Pré-Embarque') then return; end if;
   select ordem into v_ord from public.etapas where nome = 'Handover';
+  if v_ord is null then
+    raise exception 'Etapa "Handover" não encontrada em etapas: rode a 038 antes da 039';
+  end if;
   update public.etapas set ordem = ordem + 1000 where ordem > v_ord;
   update public.etapas set ordem = ordem - 999 where ordem > 1000;
   insert into public.etapas (ordem, area, nome, tipo, prazo_dias_uteis, prazo_editavel, responsaveis_label, responsaveis_padrao, ativo)
