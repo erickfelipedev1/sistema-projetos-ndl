@@ -292,7 +292,7 @@ export type Mensagem = {
   processo_id: string | null;
   demanda_para: string | null;
   demanda_prazo: string | null;
-  demanda_status: "aberta" | "concluida" | null;
+  demanda_status: "aberta" | "concluida" | "cancelada" | null;
   demanda_concluida_em: string | null;
   created_at: string;
   checklist_id?: string | null;

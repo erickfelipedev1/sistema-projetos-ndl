@@ -32,7 +32,7 @@ export default function Demandas({ meuId, demandas, nomes, processos }: {
   const grupos = {
     minhas: lista.filter((m) => m.demanda_para === meuId && m.demanda_status === "aberta").sort(ordenar),
     pedi: lista.filter((m) => m.autor === meuId && m.demanda_status === "aberta").sort(ordenar),
-    concluidas: lista.filter((m) => m.demanda_status === "concluida").sort((a, b) => (b.demanda_concluida_em ?? "").localeCompare(a.demanda_concluida_em ?? "")),
+    concluidas: lista.filter((m) => m.demanda_status === "concluida" || m.demanda_status === "cancelada").sort((a, b) => (b.demanda_concluida_em ?? "").localeCompare(a.demanda_concluida_em ?? "")),
   };
   const abas = [
     { k: "minhas" as const, t: "Para mim", n: grupos.minhas.length },
