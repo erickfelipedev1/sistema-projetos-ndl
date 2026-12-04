@@ -34,7 +34,7 @@ export default async function Minhas({ searchParams }: { searchParams: Promise<{
   const hoje = todas.filter((e) => !e.atrasada && e.dias_restantes === 0);
   const aguardando = todas.filter((e) => e.aguardando_cliente);
   const cobrar = aguardando.filter((e) => e.cobrar_hoje);
-  const proximas = todas.filter((e) => !e.atrasada && !e.aguardando_cliente && (e.dias_restantes === null || e.dias_restantes > 0));
+  const proximas = todas.filter((e) => !e.atrasada && !e.aguardando_cliente && !e.aguardando_nlg && (e.dias_restantes === null || e.dias_restantes > 0));
   const lista = { todas, atrasadas, hoje, proximas, aguardando }[aba as "todas"] ?? todas;
   const dataHoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
 
@@ -158,7 +158,7 @@ export default async function Minhas({ searchParams }: { searchParams: Promise<{
                       <td className="whitespace-nowrap text-muted"><span className="num text-subtle">{e.ordem}.</span> {nomeCurto(e.nome)}</td>
                       <td className="whitespace-nowrap">
                         <StatusBadge tipo={st} texto={prazoTexto(e.dias_restantes, e.atrasada, e)} />
-                        <div className="num mt-0.5 text-[11px] text-subtle">{e.aguardando_cliente ? `cobrar em ${dataBR(e.proxima_cobranca)}` : dataBR(e.prazo_em)}</div>
+                        <div className="num mt-0.5 text-[11px] text-subtle">{e.aguardando_nlg ? "aguardando NLG" : e.aguardando_cliente ? `cobrar em ${dataBR(e.proxima_cobranca)}` : dataBR(e.prazo_em)}</div>
                       </td>
                       <td className="w-32">{e.checklist_total ? <ProgressBar valor={e.checklist_feitos} total={e.checklist_total} /> : <span className="text-xs text-subtle">—</span>}</td>
                       <td className="text-right"><Link prefetch={false} href={`/processos/${e.processo_id}`} className="btn-primary h-7 text-xs">Abrir processo</Link></td>

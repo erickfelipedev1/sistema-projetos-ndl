@@ -796,3 +796,83 @@ export async function enviarParaNLG(fd: FormData) {
   revalidatePath("/", "layout");
   redirect(volta);
 }
+
+// Envia o pedido de frete (evento 'solicitacao_frete') ao NowTrace NLG, onde o Agenciamento/Transporte cota.
+// A resposta volta por HTTP em /api/cotacoes/resposta. Nunca lança: devolve { ok, erro }.
+export async function enviarCotacaoNLG(eventoId: number): Promise<{ ok: boolean; erro?: string }> {
+  const supabase = await createClient();
+  let cotacaoId: string | null = null;
+  const marcar = async (ok: boolean, nlgId: string | null, erro: string | null) => {
+    if (!cotacaoId) return;
+    await supabase.rpc("marcar_cotacao_nlg_enviada", { p_id: cotacaoId, p_ok: ok, p_nlg_id: nlgId, p_erro: erro });
+  };
+  try {
+    if (!Number.isInteger(eventoId)) return { ok: false, erro: "Pedido inválido" };
+    const { data: cid, error: e1 } = await supabase.rpc("criar_cotacao_nlg", { p_evento_id: eventoId });
+    if (e1 || !cid) return { ok: false, erro: e1?.message ?? "Não consegui registrar a cotação" };
+    cotacaoId = cid as string;
+
+    const url = process.env.NLG_URL?.replace(/\/$/, "");
+    const chave = process.env.NLG_RECEBER_SECRET;
+    if (!url || !chave) {
+      const erro = "Integração com a NLG não configurada";
+      await marcar(false, null, erro);
+      return { ok: false, erro };
+    }
+
+    const { data: ev } = await supabase.from("processo_eventos").select("texto,dados,topico,processo_id,autor").eq("id", eventoId).maybeSingle();
+    if (!ev) { const erro = "Pedido não encontrado"; await marcar(false, null, erro); return { ok: false, erro }; }
+    const [{ data: p }, { data: cot }, { data: autor }, { data: anexos }] = await Promise.all([
+      supabase.from("processos").select("id,codigo,cliente,plano").eq("id", ev.processo_id).maybeSingle(),
+      supabase.from("cotacoes_nlg").select("prazo").eq("id", cotacaoId).maybeSingle(),
+      ev.autor ? supabase.from("profiles").select("nome").eq("id", ev.autor).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from("anexos").select("nome,caminho,tipo_mime").eq("evento_id", eventoId).limit(10),
+    ]);
+    if (!p) { const erro = "Processo não encontrado"; await marcar(false, null, erro); return { ok: false, erro }; }
+
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const admin = createAdminClient();
+    const lista: { nome: string; tipo_mime: string | null; url: string }[] = [];
+    for (const a of (anexos ?? []) as { nome: string; caminho: string; tipo_mime: string | null }[]) {
+      const { data: s } = await admin.storage.from("anexos").createSignedUrl(a.caminho, 604800);
+      if (!s?.signedUrl) { const erro = `Não consegui gerar o link do anexo ${a.nome}`; await marcar(false, null, erro); return { ok: false, erro }; }
+      lista.push({ nome: a.nome, tipo_mime: a.tipo_mime, url: s.signedUrl });
+    }
+
+    let resp: Response;
+    try {
+      resp = await fetch(`${url}/api/cotacoes`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${chave}` },
+        body: JSON.stringify({
+          origem_id: cotacaoId,
+          tipo: ev.topico === "simulacao:frete_int" ? "int" : "rod",
+          processo: { id: p.id, codigo: p.codigo, cliente: p.cliente, plano: p.plano },
+          solicitante: autor?.nome ?? "—",
+          prazo: cot?.prazo ?? null,
+          texto: ev.texto,
+          dados: ev.dados ?? {},
+          anexos: lista,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      const erro = "Sem resposta da NLG";
+      await marcar(false, null, erro);
+      return { ok: false, erro };
+    }
+    const corpo = (await resp.json().catch(() => ({}))) as { id?: string; erro?: string };
+    if (!resp.ok) {
+      const erro = `A NLG recusou o pedido: ${corpo.erro ?? resp.status}`;
+      await marcar(false, null, erro);
+      return { ok: false, erro };
+    }
+    await marcar(true, corpo.id ?? null, null);
+    revalidatePath(`/processos/${p.id}`);
+    return { ok: true };
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : "Erro inesperado ao enviar à NLG";
+    await marcar(false, null, erro).catch(() => {});
+    return { ok: false, erro };
+  }
+}

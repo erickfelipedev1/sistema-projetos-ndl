@@ -48,6 +48,7 @@ export type EtapaAtual = {
   ultima_atualizacao: string | null;
   contato: string | null;
   aguardando_cliente: boolean;
+  aguardando_nlg: boolean;
   aguardando_desde: string | null;
   ultima_cobranca: string | null;
   proxima_cobranca: string | null;
@@ -74,9 +75,28 @@ export type ProcessoEtapa = {
   concluido_por: string | null;
   situacao: string | null;
   aguardando_cliente: boolean;
+  aguardando_nlg: boolean;
   aguardando_desde: string | null;
   ultima_cobranca: string | null;
   retomado_em: string | null;
+};
+
+/** pedido de cotação de frete enviado ao NowTrace NLG (supabase/046) */
+export type CotacaoNLG = {
+  id: string;
+  processo_id: string;
+  evento_id: number;
+  tipo: "int" | "rod";
+  status: "enviando" | "enviada" | "erro" | "respondida";
+  prazo: string | null;
+  enviado_em: string | null;
+  erro: string | null;
+  nlg_id: string | null;
+  respondido_em: string | null;
+  resposta: Record<string, unknown> | null;
+  evento_resposta_id: number | null;
+  criado_por: string | null;
+  created_at: string;
 };
 
 export type Processo = {

@@ -95,7 +95,7 @@ export default async function Manual({ searchParams }: { searchParams: Promise<{
                     <li>Projeto que não virou ordem: use “Encerrar sem ordem” com o resultado (deu preço ou não) e o motivo. Ele vai para Concluídos, onde dá para filtrar por resultado e motivo.</li>
                     <li>Prazos em dias úteis: fins de semana e feriados cadastrados não contam.</li>
                     <li>Projeto: Flex 25 · Full 27 · Premium 35 dias. Simulação (cliente que já tem fornecedor, sem sourcing): 14 dias.</li>
-                    <li>Simulação em 6 passos: recebimento da solicitação, frete internacional e frete rodoviário (feitos por quem conduziu o Sourcing; sem Sourcing, pela Alycia), montagem, verificação da NLG e envio ao CS.</li>
+                    <li>Simulação: os pedidos de frete internacional e rodoviário (feitos por quem conduziu o Sourcing; sem Sourcing, pela Alycia) são enviados à NLG, que cota no NowTrace (Agenciamento: internacional; Transporte: rodoviário; 2 dias úteis). Enquanto isso a Simulação fica “Aguardando NLG” e o prazo pausa. A cotação volta sozinha para a pasta do frete; depois vêm a montagem (Alycia) e o feedback do cliente (CS).</li>
                     <li>A Viagem começa com 30 dias e pode ser ajustada pela data de chegada (ETA).</li>
                     <li>Etapa concluída por engano? Use “Voltar etapa” no processo.</li>
                   </ul>

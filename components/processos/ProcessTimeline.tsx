@@ -49,6 +49,7 @@ export default function ProcessTimeline({ etapas, hoje, responsavel, processoId,
               <p className="truncate text-[10.5px] text-subtle">{responsavel(e)}</p>
               <p className={`num mt-1 text-[10.5px] ${st === "atrasada" ? "font-medium text-bad-ink" : st === "concluida_atraso" ? "text-warn-ink" : "text-muted"}`}>
                 {e.status === "concluida" && e.concluido_em ? `✓ ${dataBR(paraDataBR(e.concluido_em)).slice(0, 5)}`
+                  : e.status === "em_andamento" && e.aguardando_nlg ? "aguardando NLG"
                   : e.status === "em_andamento" && e.aguardando_cliente ? "aguardando cliente"
                   : e.status === "em_andamento" ? `até ${dataBR(e.prazo_em).slice(0, 5)}`
                   : e.prazo_dias_uteis != null && e.tipo === "tarefa" ? `${e.prazo_dias_uteis} d.u.` : e.tipo === "marco" ? "marco" : ""}

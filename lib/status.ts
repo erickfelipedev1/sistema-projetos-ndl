@@ -1,7 +1,7 @@
 // Regras de apresentação de status — um só lugar para todas as telas
 import type { EtapaAtual } from "./types";
 
-export type StatusTipo = "atrasado" | "atencao" | "em_dia" | "sem_prazo" | "concluido" | "cancelado" | "pendente" | "aguardando" | "cobrar";
+export type StatusTipo = "atrasado" | "atencao" | "em_dia" | "sem_prazo" | "concluido" | "cancelado" | "pendente" | "aguardando" | "cobrar" | "aguardando_nlg";
 
 export const STATUS_LABEL: Record<StatusTipo, string> = {
   atrasado: "Atrasado",
@@ -13,12 +13,14 @@ export const STATUS_LABEL: Record<StatusTipo, string> = {
   pendente: "Próximo",
   aguardando: "Aguardando cliente",
   cobrar: "Cobrar cliente",
+  aguardando_nlg: "Aguardando NLG",
 };
 
 /** etapa parada esperando o cliente (prazo pausado) */
-export type Espera = { aguardando_cliente?: boolean | null; cobrar_hoje?: boolean | null };
+export type Espera = { aguardando_nlg?: boolean | null; aguardando_cliente?: boolean | null; cobrar_hoje?: boolean | null };
 
 export function statusPrazo(dias: number | null, atrasada: boolean, espera?: Espera): StatusTipo {
+  if (espera?.aguardando_nlg) return "aguardando_nlg";
   if (espera?.aguardando_cliente) return espera.cobrar_hoje ? "cobrar" : "aguardando";
   if (atrasada) return "atrasado";
   if (dias === null) return "sem_prazo";
@@ -32,6 +34,7 @@ export function du(n: number) {
 
 /** "Vence hoje", "Em 6 dias úteis", "3 dias úteis em atraso" */
 export function prazoTexto(dias: number | null, atrasada: boolean, espera?: Espera) {
+  if (espera?.aguardando_nlg) return "Aguardando NLG";
   if (espera?.aguardando_cliente) return espera.cobrar_hoje ? "Cobrar cliente" : "Aguardando cliente";
   if (dias === null) return "Sem prazo";
   if (atrasada) return `${du(Math.abs(dias))} em atraso`;
@@ -41,8 +44,9 @@ export function prazoTexto(dias: number | null, atrasada: boolean, espera?: Espe
 }
 
 /** Explica POR QUE o processo está onde está. */
-export function motivo(e: Pick<EtapaAtual, "situacao" | "atrasada" | "dias_restantes" | "proxima_acao"> & Partial<Pick<EtapaAtual, "aguardando_cliente" | "aguardando_desde" | "cobrar_hoje">>) {
+export function motivo(e: Pick<EtapaAtual, "situacao" | "atrasada" | "dias_restantes" | "proxima_acao"> & Partial<Pick<EtapaAtual, "aguardando_nlg" | "aguardando_cliente" | "aguardando_desde" | "cobrar_hoje">>) {
   if (e.situacao) return e.situacao;
+  if (e.aguardando_nlg) return "Aguardando a cotação da NLG · prazo pausado";
   if (e.aguardando_cliente) {
     const dias = e.aguardando_desde ? Math.floor((Date.now() - new Date(e.aguardando_desde).getTime()) / 86400000) : 0;
     const base = e.proxima_acao ? limparPasso(e.proxima_acao).split(" — ")[0] : "Aguardando cliente";

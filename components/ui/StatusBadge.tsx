@@ -10,10 +10,11 @@ const ESTILO: Record<StatusTipo, string> = {
   pendente: "bg-sunken text-muted",
   aguardando: "bg-primary-soft text-primary",
   cobrar: "bg-warn-soft text-warn-ink",
+  aguardando_nlg: "bg-sky-100 text-sky-800",
 };
 const PONTO: Record<StatusTipo, string> = {
   atrasado: "bg-bad", atencao: "bg-warn", em_dia: "bg-ok", sem_prazo: "bg-subtle",
-  concluido: "bg-ok", cancelado: "bg-subtle", pendente: "bg-subtle", aguardando: "bg-primary-2", cobrar: "bg-warn",
+  concluido: "bg-ok", cancelado: "bg-subtle", pendente: "bg-subtle", aguardando: "bg-primary-2", cobrar: "bg-warn", aguardando_nlg: "bg-sky-500",
 };
 
 /** status sempre com ponto + texto — nunca só cor */

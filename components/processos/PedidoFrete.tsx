@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Paperclip, Send, X } from "lucide-react";
-import { comentarProcesso } from "@/app/actions";
+import { comentarProcesso, enviarCotacaoNLG } from "@/app/actions";
 import { enviarArquivosProcesso, LIMITE_MB, tamanhoTexto } from "@/components/anexos/Anexos";
 
 type Campo = { k: string; rotulo: string; tipo?: "texto" | "area" | "opcoes"; opcoes?: string[]; dica?: string; largo?: boolean };
@@ -51,6 +51,7 @@ export default function PedidoFrete({ processoId, tipo, topico, iniciais }: {
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const arqRef = useRef<HTMLInputElement>(null);
   const perigoso = tipo === "int" ? v.quimico === "Sim" : v.imo === "Sim";
 
@@ -67,17 +68,27 @@ export default function PedidoFrete({ processoId, tipo, topico, iniciais }: {
     const r = await comentarProcesso(processoId, texto, [], topico, { ...v, formulario: tipo });
     if (!r.ok) { setEnviando(false); return setErro(r.erro); }
     const falhas = arquivos.length ? await enviarArquivosProcesso(processoId, arquivos, r.id) : [];
+    // sempre envia à NLG, mesmo se algum anexo falhou (vão os que subiram)
+    const nlg = await enviarCotacaoNLG(r.id);
     setEnviando(false);
-    if (falhas.length) return setErro(`Pedido enviado, mas não foi possível anexar: ${falhas.join(", ")}.`);
-    setAberto(false); setArquivos([]);
     router.refresh();
+    setAberto(false); setArquivos([]);
+    const msgs: string[] = [];
+    if (falhas.length) msgs.push(`Não foi possível anexar: ${falhas.join(", ")}. Anexe de novo na pasta.`);
+    if (!nlg.ok) msgs.push(`Pedido salvo, mas não foi para a NLG: ${nlg.erro ?? "erro desconhecido"} — use Enviar à NLG na pasta.`);
+    if (msgs.length) setErro(msgs.join(" "));
+    if (nlg.ok) setAviso("Pedido enviado para a NLG");
   }
 
   if (!aberto) {
     return (
-      <button type="button" className="btn-primary" onClick={() => setAberto(true)}>
-        <Send size={14} /> Pedir cotação de frete {tipo === "int" ? "internacional" : "rodoviário"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary" onClick={() => { setAviso(null); setErro(null); setAberto(true); }}>
+          <Send size={14} /> Pedir cotação de frete {tipo === "int" ? "internacional" : "rodoviário"}
+        </button>
+        {aviso && <span className="text-[13px] text-ok-ink">{aviso}</span>}
+        {erro && <span className="text-[13px] text-bad-ink">{erro}</span>}
+      </div>
     );
   }
 
@@ -134,7 +145,7 @@ export default function PedidoFrete({ processoId, tipo, topico, iniciais }: {
       </div>
       {erro && <p className="text-[13px] text-bad-ink">{erro}</p>}
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11.5px] text-muted">O Agenciamento recebe a demanda (sino e chat) e responde nesta pasta.</p>
+        <p className="text-[11.5px] text-muted">A cotação é feita pela NLG ({tipo === "int" ? "Agenciamento" : "Transporte"}) e volta sozinha para esta pasta.</p>
         <button type="submit" className="btn-primary" disabled={enviando}>{enviando ? "Enviando…" : "Enviar pedido"}</button>
       </div>
     </form>

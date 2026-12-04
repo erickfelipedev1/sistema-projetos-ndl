@@ -23,7 +23,7 @@ export function PlanoTag({ plano }: { plano: string | null }) {
 export default function ProcessCard({ e, mapa }: { e: EtapaAtual; mapa: Map<string, Profile> }) {
   const st = statusPrazo(e.dias_restantes, e.atrasada, e);
   const nomes = e.responsaveis.map((id) => mapa.get(id)?.nome).filter(Boolean) as string[];
-  const corPrazo = { atrasado: "text-bad-ink", atencao: "text-warn-ink", em_dia: "text-muted", sem_prazo: "text-subtle", aguardando: "text-primary", cobrar: "text-warn-ink" }[st as "atrasado"] ?? "text-muted";
+  const corPrazo = { atrasado: "text-bad-ink", atencao: "text-warn-ink", em_dia: "text-muted", sem_prazo: "text-subtle", aguardando: "text-primary", cobrar: "text-warn-ink", aguardando_nlg: "text-sky-700" }[st as "atrasado"] ?? "text-muted";
   return (
     <Link prefetch={false} href={`/processos/${e.processo_id}`}
       className={`group block rounded-md border bg-surface p-2.5 transition hover:border-primary-2/50 hover:shadow-[var(--shadow-card)] ${st === "atrasado" ? "border-[#f0c9c9]" : "border-line"}`}>

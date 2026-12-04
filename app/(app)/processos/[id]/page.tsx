@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw } from "lucide-react";
 import { base, duracaoUteis } from "@/lib/dados";
-import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento } from "@/lib/types";
+import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento, CotacaoNLG } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
 import FornecedoresProcesso from "@/components/processos/FornecedoresProcesso";
 import PedidoFrete from "@/components/processos/PedidoFrete";
+import CotacaoStatus from "@/components/processos/CotacaoStatus";
 import { PASTAS, pastaDe } from "@/lib/pastas";
 import { dataBR, dataHoraBR, nomeExibicao, nomesResponsaveis, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
 import { normaliza } from "@/lib/login";
@@ -79,12 +80,13 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const podeAtual = podeEditarEtapa(eu, atual);
   const podeProc = !!eu?.admin || (p.status !== "concluido" && podeAtual);
   const donoAtual = atual ? (atual.responsaveis.map((r) => mapaPerfis.get(r)?.nome).filter(Boolean).join(" / ") || atual.responsaveis_label || "") : "";
-  const aguardando = !!atual?.aguardando_cliente;
+  const aguardandoNLG = !!atual?.aguardando_nlg;
+  const aguardando = !!atual?.aguardando_cliente && !aguardandoNLG;
   const baseCobranca = atual?.ultima_cobranca ?? atual?.aguardando_desde ?? null;
   const proximaCobranca = baseCobranca ? new Date(new Date(paraDataBR(baseCobranca) + "T12:00:00").getTime() + 7 * 86400000).toISOString().slice(0, 10) : null;
   const cobrarHoje = aguardando && !!proximaCobranca && proximaCobranca <= hoje;
   const diasEsperando = atual?.aguardando_desde ? diasUteisEntre(paraDataBR(atual.aguardando_desde), hoje, feriados) : 0;
-  const espera = { aguardando_cliente: aguardando, cobrar_hoje: cobrarHoje };
+  const espera = { aguardando_nlg: aguardandoNLG, aguardando_cliente: aguardando, cobrar_hoje: cobrarHoje };
   const stAtual = statusPrazo(diasAtual, atrasada, espera);
   const checkAtual = atual ? checklist.filter((c) => c.processo_etapa_id === atual.id) : [];
   const bloqueados: Record<string, string> = {};
@@ -132,6 +134,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     nOrdemCliente = (ordensCli ?? []).length || 1;
   }
   const iniciaisFrete: Record<string, string> = { cnpj: p.cnpj ?? "", mercadoria: p.produtos ?? "", produto: p.produtos ?? "", cliente: p.cliente };
+  const { data: cotacoesData } = await supabase.from("cotacoes_nlg").select("*").eq("processo_id", id).order("created_at", { ascending: false });
+  const cotacoesPasta = ((cotacoesData ?? []) as CotacaoNLG[]).filter((c) => pasta.frete && c.tipo === pasta.frete);
+  const comCotacao = new Set(((cotacoesData ?? []) as CotacaoNLG[]).map((c) => c.evento_id));
+  const pedidosSemCotacao = comentarios.filter((e) => e.tipo === "solicitacao_frete" && !comCotacao.has(e.id)).map((e) => ({ id: e.id, created_at: e.created_at }));
   const pastaHref = (chave: string | null) => `/processos/${id}?tab=comentarios${chave ? `&pasta=${chave}` : ""}`;
   const anexos = (anexosData ?? []) as Anexo[];
   // anexos enviados junto com comentários: links assinados (bucket privado) só quando a aba está aberta
@@ -376,9 +382,19 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 <div className="min-w-0"><dt className="text-[11px] text-muted">Responsável</dt><dd className="mt-1 min-w-0"><Responsavel ids={atual.responsaveis} label={atual.responsaveis_label} mapa={mapaPerfis} /></dd></div>
                 <div><dt className="text-[11px] text-muted">Prazo</dt><dd className="mt-1">{atual.prazo_dias_uteis != null ? du(atual.prazo_dias_uteis) : atual.nome === "Handover" ? "sem prazo fixo" : "—"}</dd></div>
                 <div><dt className="text-[11px] text-muted">Início</dt><dd className="num mt-1">{dataHoraBR(atual.iniciado_em)}</dd></div>
-                <div><dt className="text-[11px] text-muted">Previsão</dt><dd className={`num mt-1 ${atrasada ? "font-medium text-bad-ink" : ""}`}>{aguardando ? <span className="text-primary">pausado</span> : dataBR(atual.prazo_em)}</dd></div>
+                <div><dt className="text-[11px] text-muted">Previsão</dt><dd className={`num mt-1 ${atrasada ? "font-medium text-bad-ink" : ""}`}>{aguardandoNLG ? <span className="text-sky-700">pausado · NLG</span> : aguardando ? <span className="text-primary">pausado</span> : dataBR(atual.prazo_em)}</dd></div>
                 <div><dt className="text-[11px] text-muted">Checklist</dt><dd className="num mt-1">{checkAtual.length ? `${checkAtual.length - pendentes.length}/${checkAtual.length}` : "—"}</dd></div>
               </dl>
+
+              {aguardandoNLG && (
+                <div className="flex flex-wrap items-center gap-3 border-b border-line bg-sky-50 px-4 py-3">
+                  <Hourglass size={16} className="text-sky-700" />
+                  <div className="min-w-0 flex-1 text-[13px]">
+                    <p className="font-medium text-ink">Aguardando a cotação da NLG · prazo pausado</p>
+                    <p className="text-xs text-muted">O pedido de frete está com a NLG. A resposta volta sozinha para a pasta do frete e o prazo volta a correr.</p>
+                  </div>
+                </div>
+              )}
 
               {aguardando && (
                 <div className={`flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 ${cobrarHoje ? "bg-warn-soft/60" : "bg-primary-soft/50"}`}>
@@ -623,6 +639,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                         anexos: anexosPlanilha, destino: { processo_id: p.id, processo_etapa_id: simEtapa?.id ?? null, categoria: "planilha_simulacao" },
                       }]} />
                     )}
+                    {(cotacoesPasta.length > 0 || (!!pasta.frete && pedidosSemCotacao.length > 0)) && <CotacaoStatus cotacoes={cotacoesPasta} pendentes={pasta.frete ? pedidosSemCotacao : []} hoje={hoje} />}
                     {pasta.frete && pasta.chave && <PedidoFrete processoId={p.id} tipo={pasta.frete} topico={pasta.chave} iniciais={iniciaisFrete} />}
                     <ComentarForm key={pasta.chave ?? "geral"} processoId={p.id} pessoas={pessoasMencao} topico={pasta.chave} />
                     {comentariosView.length ? (

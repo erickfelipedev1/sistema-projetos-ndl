@@ -69,7 +69,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     return {
       id: e.id, ordem: e.ordem, nome: e.nome, area: e.area, tipo: e.tipo,
       emAndamento: aqui.length, atrasadas: aqui.filter((a) => a.atrasada).length,
-      atencao: aqui.filter((a) => !a.atrasada && !a.aguardando_cliente && a.dias_restantes !== null && a.dias_restantes <= 1).length,
+      atencao: aqui.filter((a) => !a.atrasada && !a.aguardando_cliente && !a.aguardando_nlg && a.dias_restantes !== null && a.dias_restantes <= 1).length,
       mediaReal: e.tipo === "tarefa" ? media(reais) : null,
       meta: media(metas) ?? e.prazo_full ?? e.prazo_dias_uteis,
       passagens: h.length,
@@ -79,7 +79,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
   const resumo: ResumoFluxo = {
     atrasado: atrasados.length,
     aguardando: atuais.filter((a) => !a.atrasada && a.aguardando_cliente).length,
-    atencao: atuais.filter((a) => !a.atrasada && !a.aguardando_cliente && a.dias_restantes !== null && a.dias_restantes <= 1).length,
+    atencao: atuais.filter((a) => !a.atrasada && !a.aguardando_cliente && !a.aguardando_nlg && a.dias_restantes !== null && a.dias_restantes <= 1).length,
     noPrazo: atuais.filter((a) => !a.atrasada && !a.aguardando_cliente && (a.dias_restantes === null || a.dias_restantes > 1)).length,
     total: atuais.length,
     tempoMedio: media(concluidosPeriodo.map(dur)),
