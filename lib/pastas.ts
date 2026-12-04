@@ -11,9 +11,9 @@ export type Pasta = {
 export const PASTAS: Pasta[] = [
   { chave: null, rotulo: "Geral", grupo: "Geral", dica: "Recados e arquivos da equipe sobre o processo." },
   { chave: "simulacao:frete_int", rotulo: "Frete internacional", grupo: "Simulação", frete: "int",
-    dica: "Pedido de cotação ao Agenciamento. Ele recebe a demanda e responde aqui." },
+    dica: "Pedido de cotação: vai para o Agenciamento da NLG (NowTrace) e a resposta volta sozinha para esta pasta." },
   { chave: "simulacao:frete_rod", rotulo: "Frete rodoviário", grupo: "Simulação", frete: "rod",
-    dica: "Pedido de cotação do rodoviário. O Agenciamento responde aqui." },
+    dica: "Pedido de cotação do rodoviário: vai para o Transporte da NLG (NowTrace) e a resposta volta sozinha para esta pasta." },
   { chave: "simulacao:montagem", rotulo: "Montagem e feedback", grupo: "Simulação",
     dica: "Planilha da simulação, observações para o CS (NCM, certificação, radar) e o retorno do cliente." },
   { chave: "handover:documentacao", rotulo: "Documentação", grupo: "Handover", restrita: "handover",

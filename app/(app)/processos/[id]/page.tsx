@@ -166,7 +166,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   // depois dela, vale o prazo da etapa atual
   const simEtapa = etapas.find((e) => e.nome === "Simulação");
   const noProjeto = !!atual && !!simEtapa && atual.ordem <= simEtapa.ordem;
-  const limiteProj = !atual || p.status !== "ativo" ? null : !noProjeto ? atual.prazo_em
+  // esperando a NLG ou o cliente: o prazo está parado, não há data para mostrar
+  const prazoPausado = !!atual && p.status === "ativo" && !atual.prazo_em && (!!atual.aguardando_nlg || !!atual.aguardando_cliente);
+  const limiteProj = !atual || p.status !== "ativo" || prazoPausado ? null : !noProjeto ? atual.prazo_em
     : addDiasUteis(atual.prazo_em && atual.prazo_em > hoje ? atual.prazo_em : hoje,
         etapas.filter((e) => e.ordem > atual.ordem && e.ordem <= simEtapa!.ordem && e.status === "pendente").reduce((s, e) => s + (e.prazo_dias_uteis ?? 0), 0), feriados);
   const limiteAtrasado = !!limiteProj && limiteProj < hoje;
@@ -344,9 +346,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
         </div>
         <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">{noProjeto ? "Entregar o projeto até" : p.status === "ativo" && limiteProj ? `Prazo de ${atual ? nomeCurto(atual.nome) : "—"}` : "Início"}</p>
-          <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : dataBR(inicioProj)}</p>
+          <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : prazoPausado ? "pausado" : dataBR(inicioProj)}</p>
           <p className="text-xs text-muted">
-            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : atual?.nome === "Handover" ? "Handover sem prazo fixo" : ""}
+            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : prazoPausado ? `aguardando ${atual?.aguardando_nlg ? "a NLG" : "o cliente"} · início ${dataBR(inicioProj)}` : atual?.nome === "Handover" ? "Handover sem prazo fixo" : ""}
           </p>
           {p.data_entrega && <p className="text-xs text-muted">Entrega combinada: <span className="num text-ink">{dataBR(p.data_entrega)}</span></p>}
         </div>
