@@ -737,11 +737,6 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               ))}
             </dl>
           </section>
-
-          <section className="card">
-            <div className="card-header"><h2 className="card-title">Últimas atividades</h2><Link href={tabHref("historico")} className="text-xs text-primary-2 hover:underline">Ver tudo</Link></div>
-            <div className="px-4 py-3"><ActivityTimeline mostrarProcesso={false} itens={eventos.slice(0, 5).map((e) => ({ ...e, autor: e.autor ? mapaPerfis.get(e.autor)?.nome ?? null : null }))} /></div>
-          </section>
         </aside>
       </div>
     </div>
