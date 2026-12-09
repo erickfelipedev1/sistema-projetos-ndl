@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BarChart3, BookOpen, Receipt, Building2, ChevronDown, LayoutDashboard, ListChecks, Mail, MessagesSquare, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, Receipt, Building2, ChevronDown, LayoutDashboard, ListChecks, Mail, MessagesSquare, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
 import Avatar from "@/components/ui/Avatar";
 import Image from "next/image";
 
@@ -61,7 +61,8 @@ export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nom
           extra={contagens.minhas > 0 ? (
             <span className={`num hidden rounded px-1.5 text-[11px] font-semibold lg:inline ${contagens.atrasadasMinhas > 0 ? "bg-bad text-white" : "bg-white/15 text-white"}`}>{contagens.minhas}</span>
           ) : null} />
-        {acessos?.ordens && <Item href="/ordens" icone={Receipt} rotulo="Ordens" ativo={path.startsWith("/ordens")} />}
+        <Item href="/calendario" icone={CalendarDays} rotulo="Calendário" ativo={path.startsWith("/calendario")} />
+        {acessos?.ordens &&<Item href="/ordens" icone={Receipt} rotulo="Ordens" ativo={path.startsWith("/ordens")} />}
         {acessos?.lideranca && <Item href="/lideranca" icone={BarChart3} rotulo="Liderança" ativo={path.startsWith("/lideranca")} />}
         <Item href="/clientes" icone={Building2} rotulo="Clientes" ativo={path.startsWith("/clientes")} />
         <Item href="/fornecedores" icone={Truck} rotulo="Fornecedores" ativo={path.startsWith("/fornecedores")} />

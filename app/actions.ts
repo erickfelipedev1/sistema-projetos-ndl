@@ -747,6 +747,66 @@ export async function salvarFornecedor(fd: FormData) {
   revalidatePath("/fornecedores");
 }
 
+export type FornecedorImport = {
+  nome: string; produto: string | null; contato: string | null; origem: string | null; telefone: string | null;
+  email: string | null; site: string | null; avaliacao: number | null; observacoes: string | null;
+};
+
+// Importação de planilha: recebe os itens já lidos no navegador e valida tudo de novo aqui
+export async function importarFornecedores(itens: FornecedorImport[]): Promise<{ ok: boolean; erro?: string; importados?: number; jaExistiam?: number }> {
+  if (!Array.isArray(itens) || !itens.length) return { ok: false, erro: "Nenhum fornecedor para importar" };
+  if (itens.length > 2000) return { ok: false, erro: "A planilha tem mais de 2000 linhas; divida em partes" };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erro: "Sessão expirada" };
+  const { data: equipe } = await supabase.rpc("is_equipe");
+  if (equipe !== true) return { ok: false, erro: "Só a equipe pode importar fornecedores" };
+
+  const limpa = (v: unknown) => {
+    if (typeof v !== "string") return null;
+    const t = v.trim().slice(0, 2000);
+    return t || null;
+  };
+  const chave = (n: string) => n.trim().toLowerCase();
+
+  // o PostgREST devolve no máximo 1000 linhas por consulta: pagina para comparar com todos
+  const vistos = new Set<string>();
+  for (let de = 0; ; de += 1000) {
+    const { data: pag, error: e1 } = await supabase.from("fornecedores").select("nome").order("id").range(de, de + 999);
+    if (e1) return { ok: false, erro: e1.message };
+    for (const f of (pag ?? []) as { nome: string }[]) vistos.add(chave(f.nome));
+    if (!pag || pag.length < 1000) break;
+  }
+
+  const { data: perfil } = await supabase.from("profiles").select("nome").eq("id", user.id).maybeSingle();
+  const autor = `${perfil?.nome || user.email || "Equipe"} (planilha)`;
+
+  const novos: (FornecedorImport & { criado_por_nome: string })[] = [];
+  let jaExistiam = 0;
+  for (const it of itens) {
+    const nome = limpa(it?.nome);
+    if (!nome) continue;
+    if (vistos.has(chave(nome))) { jaExistiam++; continue; }
+    vistos.add(chave(nome));
+    const av = Number(it.avaliacao);
+    novos.push({
+      nome, produto: limpa(it.produto), contato: limpa(it.contato), origem: limpa(it.origem), telefone: limpa(it.telefone),
+      email: limpa(it.email), site: limpa(it.site), observacoes: limpa(it.observacoes),
+      avaliacao: it.avaliacao != null && Number.isInteger(av) && av >= 1 && av <= 5 ? av : null,
+      criado_por_nome: autor,
+    });
+  }
+  for (let i = 0; i < novos.length; i += 500) {
+    const { error } = await supabase.from("fornecedores").insert(novos.slice(i, i + 500));
+    if (error) {
+      if (i > 0) revalidatePath("/fornecedores");
+      return { ok: false, erro: `${error.message}${i > 0 ? ` (${i} já foram importados)` : ""}` };
+    }
+  }
+  revalidatePath("/fornecedores");
+  return { ok: true, importados: novos.length, jaExistiam };
+}
+
 export async function excluirFornecedor(fd: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("fornecedores").delete().eq("id", txt(fd, "id"));

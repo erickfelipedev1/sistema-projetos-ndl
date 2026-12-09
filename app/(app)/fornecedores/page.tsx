@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, Search, Star, Trash2 } from "lucide-react";
+import { ExternalLink, FileSpreadsheet, Plus, Search, Star, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import type { Fornecedor } from "@/lib/types";
 import PageHeader from "@/components/ui/PageHeader";
@@ -6,6 +6,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import Modal from "@/components/ui/Modal";
 import SubmitButton from "@/components/ui/SubmitButton";
 import FornecedorForm from "@/components/fornecedores/FornecedorForm";
+import ImportarFornecedores from "@/components/fornecedores/ImportarFornecedores";
 import { excluirFornecedor } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
@@ -39,9 +40,14 @@ export default async function Fornecedores({ searchParams }: { searchParams: Pro
     <div>
       <PageHeader titulo="Fornecedores" subtitulo={`${fornecedores.length} fornecedores cadastrados`}
         acoes={
-          <Modal rotulo={<><Plus size={14} /> Novo fornecedor</>} botaoClasse="btn-primary" titulo="Novo fornecedor" largura={640}>
-            <FornecedorForm />
-          </Modal>
+          <div className="flex items-center gap-2">
+            <Modal rotulo={<><FileSpreadsheet size={14} /> Importar planilha</>} botaoClasse="btn-ghost" titulo="Importar fornecedores" largura={760}>
+              <ImportarFornecedores />
+            </Modal>
+            <Modal rotulo={<><Plus size={14} /> Novo fornecedor</>} botaoClasse="btn-primary" titulo="Novo fornecedor" largura={640}>
+              <FornecedorForm />
+            </Modal>
+          </div>
         } />
 
       <form className="mb-4 flex flex-wrap items-center gap-2">
