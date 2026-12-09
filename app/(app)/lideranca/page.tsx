@@ -18,9 +18,9 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 export default async function Lideranca({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const sp = await searchParams;
   const { supabase, user, mapaPerfis, feriados, hoje } = await base();
-  const { data: eu } = await supabase.from("profiles").select("admin,lider").eq("id", user.id).maybeSingle();
-  if (!eu?.admin && !eu?.lider) {
-    return <div className="space-y-5"><PageHeader titulo="Liderança" /><EmptyState titulo="Sem acesso" texto="Este painel é da liderança de Projetos e dos administradores." /></div>;
+  const { data: eu } = await supabase.from("profiles").select("lider").eq("id", user.id).maybeSingle();
+  if (!eu?.lider) {
+    return <div className="space-y-5"><PageHeader titulo="Liderança" /><EmptyState titulo="Sem acesso" texto="Este painel é só da liderança de Projetos." /></div>;
   }
 
   const todos = sp.mes === "todos";

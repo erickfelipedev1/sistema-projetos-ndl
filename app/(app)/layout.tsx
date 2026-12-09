@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           nome={nomeExibicao(perfil?.nome ?? user?.email)}
           cargo={perfil?.cargo ?? null}
           contagens={{ ativos: ativos ?? 0, minhas: minhas?.length ?? 0, atrasadasMinhas: (minhas ?? []).filter((m) => m.atrasada).length, chat: naoLidas, demandas: demandas ?? 0, sourcing: aguardandoSourcing }}
-          acessos={{ ordens: !!(perfil?.admin || perfil?.acesso_handover), lideranca: !!(perfil?.admin || perfil?.lider) }}
+          acessos={{ ordens: !!(perfil?.admin || perfil?.acesso_handover), lideranca: !!perfil?.lider }}
           sair={sair}
         />
       </Suspense>
