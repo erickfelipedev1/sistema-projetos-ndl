@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, AtSign, ListChecks, CircleCheck, ArrowRightCircle } from "lucide-react";
+import { Bell, AtSign, Check, ListChecks, CircleCheck, ArrowRightCircle } from "lucide-react";
 import { relativo } from "@/lib/status";
 import { marcarNotificacaoLida, marcarTodasLidas } from "@/app/notificacoes-actions";
 
@@ -10,9 +10,14 @@ export type NotificacaoItem = { id: number; tipo: string; texto: string; link: s
 
 const ICONES: Record<string, typeof AtSign> = { mencao: AtSign, demanda: ListChecks, checklist: CircleCheck, etapa: ArrowRightCircle };
 
-export default function Sino({ itens, naoLidas }: { itens: NotificacaoItem[]; naoLidas: number }) {
+const NENHUMA: ReadonlySet<number> = new Set();
+
+export default function Sino({ itens, naoLidas: totalNaoLidas }: { itens: NotificacaoItem[]; naoLidas: number }) {
   const [aberto, setAberto] = useState(false);
   const [, start] = useTransition();
+  // marcadas agora: somem da contagem na hora, sem esperar o servidor
+  const [vistas, marcarVista] = useOptimistic(NENHUMA, (s: ReadonlySet<number>, id: number) => new Set(s).add(id));
+  const naoLidas = Math.max(0, totalNaoLidas - itens.filter((n) => !n.lida_em && vistas.has(n.id)).length);
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -24,6 +29,13 @@ export default function Sino({ itens, naoLidas }: { itens: NotificacaoItem[]; na
     document.addEventListener("keydown", tecla);
     return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", tecla); };
   }, [aberto]);
+
+  function marcar(n: NotificacaoItem) {
+    start(async () => {
+      marcarVista(n.id);
+      await marcarNotificacaoLida(n.id);
+    });
+  }
 
   function abrir(n: NotificacaoItem) {
     setAberto(false);
@@ -57,16 +69,22 @@ export default function Sino({ itens, naoLidas }: { itens: NotificacaoItem[]; na
             <ul className="divide-y divide-line">
               {itens.map((n) => {
                 const Icone = ICONES[n.tipo] ?? Bell;
+                const nova = !n.lida_em && !vistas.has(n.id);
                 return (
-                  <li key={n.id}>
-                    <button type="button" onClick={() => abrir(n)} className={`flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-sunken ${n.lida_em ? "" : "bg-primary-soft/40"}`}>
+                  <li key={n.id} className={`flex items-start ${nova ? "bg-primary-soft/40" : ""}`}>
+                    <button type="button" onClick={() => abrir(n)} className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left hover:bg-sunken">
                       <Icone size={15} className="mt-0.5 shrink-0 text-muted" />
                       <span className="min-w-0 flex-1">
                         <span className="line-clamp-3 block text-[13px] whitespace-pre-line text-ink">{n.texto}</span>
                         <span className="block text-[11px] text-subtle">{relativo(n.created_at)}</span>
                       </span>
-                      {!n.lida_em && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="Não lida" />}
                     </button>
+                    {nova && (
+                      <button type="button" onClick={() => marcar(n)} title="Marcar como lida" aria-label="Marcar esta notificação como lida"
+                        className="mt-2 mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-primary hover:border-primary hover:bg-primary hover:text-white">
+                        <Check size={14} />
+                      </button>
+                    )}
                   </li>
                 );
               })}
