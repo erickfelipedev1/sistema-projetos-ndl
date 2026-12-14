@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 type Linha = {
   id: string; processo_id: string; nome: string; status: string; responsaveis: string[] | null;
   iniciado_em: string; prazo_em: string | null; concluido_em: string | null;
+  dias_pausados: number; // dias úteis em que o processo ficou pausado durante a etapa (SQL 049)
   processos: { codigo: string; cliente: string; plano: string; status: string } | { codigo: string; cliente: string; plano: string; status: string }[] | null;
 };
 
@@ -27,7 +28,7 @@ export default async function Lideranca({ searchParams }: { searchParams: Promis
   const mes = /^\d{4}-\d{2}$/.test(sp.mes ?? "") ? sp.mes! : hoje.slice(0, 7);
 
   const { data } = await supabase.from("processo_etapas")
-    .select("id,processo_id,nome,status,responsaveis,iniciado_em,prazo_em,concluido_em,processos!inner(codigo,cliente,plano,status)")
+    .select("id,processo_id,nome,status,responsaveis,iniciado_em,prazo_em,concluido_em,dias_pausados,processos!inner(codigo,cliente,plano,status)")
     .in("nome", ["Sourcing", "Simulação"]).not("iniciado_em", "is", null).neq("processos.status", "cancelado").neq("processos.plano", "Handover");
   const todas = ((data ?? []) as unknown as Linha[]).flatMap((e) => { const proc = Array.isArray(e.processos) ? e.processos[0] : e.processos; return proc ? [{ ...e, proc }] : []; });
 
@@ -41,11 +42,13 @@ export default async function Lideranca({ searchParams }: { searchParams: Promis
   for (const s of (segs ?? []) as { processo_id: string; nome: string }[]) segmentos.set(s.processo_id, [...(segmentos.get(s.processo_id) ?? []), s.nome]);
 
   const dBR = (ts: string) => paraDataBR(ts);
+  const pausado = (e: (typeof todas)[number]) => e.status === "em_andamento" && e.proc.status === "pausado";
   const situacao = (e: (typeof todas)[number]) => {
     if (e.status === "concluida" && e.concluido_em) return e.prazo_em && dBR(e.concluido_em) > e.prazo_em ? "Concluído com atraso" : "Concluído no prazo";
+    if (pausado(e)) return "Pausado";
     return e.prazo_em && e.prazo_em < hoje ? "Atrasado" : "No prazo";
   };
-  const corSit: Record<string, string> = { "No prazo": "text-ink", "Atrasado": "text-bad-ink", "Concluído no prazo": "text-ok-ink", "Concluído com atraso": "text-warn-ink" };
+  const corSit: Record<string, string> = { "No prazo": "text-ink", "Atrasado": "text-bad-ink", "Pausado": "text-muted", "Concluído no prazo": "text-ok-ink", "Concluído com atraso": "text-warn-ink" };
   const pessoa = (e: { responsaveis: string[] | null }) => e.responsaveis?.[0] ?? "";
   const nomePessoa = (id: string) => (id ? nomeExibicao(mapaPerfis.get(id)?.nome ?? mapaPerfis.get(id)?.email) : "Sem responsável");
 
@@ -55,13 +58,13 @@ export default async function Lideranca({ searchParams }: { searchParams: Promis
     return [...m.entries()].map(([id, it]) => {
       const conc = it.filter((e) => e.status === "concluida" && e.concluido_em);
       const noPrazo = conc.filter((e) => !e.prazo_em || dBR(e.concluido_em!) <= e.prazo_em).length;
-      const dias = conc.map((e) => diasUteisEntre(dBR(e.iniciado_em), dBR(e.concluido_em!), feriados));
+      const dias = conc.map((e) => Math.max(0, diasUteisEntre(dBR(e.iniciado_em), dBR(e.concluido_em!), feriados) - e.dias_pausados));
       const plano = (p: string) => it.filter((e) => e.proc.plano === p).length;
       return {
         id, nome: nomePessoa(id), recebidos: it.length, flex: plano("Flex"), full: plano("Full"), premium: plano("Premium"),
         andamento: it.filter((e) => e.status === "em_andamento").length, concluidos: conc.length,
         pct: conc.length ? Math.round((noPrazo / conc.length) * 100) : null, tempo: media(dias),
-        atrasados: it.filter((e) => e.status === "em_andamento" && e.prazo_em && e.prazo_em < hoje).length,
+        atrasados: it.filter((e) => e.status === "em_andamento" && !pausado(e) && e.prazo_em && e.prazo_em < hoje).length,
       };
     }).sort((a, b) => b.recebidos - a.recebidos);
   };

@@ -11,6 +11,7 @@ type Tipo = "entrega" | "etapa" | "item";
 type Evento = {
   chave: string; tipo: Tipo; data: string; rotulo: string; processoId: string;
   codigo: string; cliente: string; clienteId: string | null; pausado: boolean; resp: string[];
+  congelado: boolean; // processo pausado: o prazo não corre, então nunca conta como atrasado
 };
 type ProcMin = { id: string; codigo: string; cliente: string; cliente_id: string | null; status: string };
 
@@ -84,18 +85,18 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const um = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v);
   const eventos: Evento[] = [];
   for (const p of (ent ?? []) as (ProcMin & { data_entrega: string })[]) {
-    eventos.push({ chave: `e-${p.id}`, tipo: "entrega", data: p.data_entrega, rotulo: "Entrega do projeto", processoId: p.id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado", resp: [] });
+    eventos.push({ chave: `e-${p.id}`, tipo: "entrega", data: p.data_entrega, rotulo: "Entrega do projeto", processoId: p.id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado", congelado: p.status === "pausado", resp: [] });
   }
   type EtRow = { id: string; nome: string; prazo_em: string; responsaveis: string[] | null; aguardando_cliente: boolean; aguardando_nlg: boolean; processo_id: string; processos: ProcMin | ProcMin[] | null };
   for (const e of (etp ?? []) as unknown as EtRow[]) {
     const p = um(e.processos); if (!p) continue;
-    eventos.push({ chave: `s-${e.id}`, tipo: "etapa", data: e.prazo_em, rotulo: e.nome, processoId: e.processo_id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: e.aguardando_cliente || e.aguardando_nlg, resp: e.responsaveis ?? [] });
+    eventos.push({ chave: `s-${e.id}`, tipo: "etapa", data: e.prazo_em, rotulo: e.nome, processoId: e.processo_id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado" || e.aguardando_cliente || e.aguardando_nlg, congelado: p.status === "pausado", resp: e.responsaveis ?? [] });
   }
   type EtMin = { id: string; responsaveis: string[] | null; processo_id: string; processos: ProcMin | ProcMin[] | null };
   type ItRow = { id: string; titulo: string; prazo_em: string; responsavel_id: string | null; processo_etapas: EtMin | EtMin[] | null };
   for (const i of (itn ?? []) as unknown as ItRow[]) {
     const e = um(i.processo_etapas); const p = e && um(e.processos); if (!e || !p) continue;
-    eventos.push({ chave: `i-${i.id}`, tipo: "item", data: i.prazo_em, rotulo: i.titulo, processoId: e.processo_id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: false, resp: i.responsavel_id ? [i.responsavel_id] : e.responsaveis ?? [] });
+    eventos.push({ chave: `i-${i.id}`, tipo: "item", data: i.prazo_em, rotulo: i.titulo, processoId: e.processo_id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado", congelado: p.status === "pausado", resp: i.responsavel_id ? [i.responsavel_id] : e.responsaveis ?? [] });
   }
 
   const filtrados = eventos.filter((e) => {
@@ -104,7 +105,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
     return true;
   }).sort((a, b) => a.data.localeCompare(b.data) || a.codigo.localeCompare(b.codigo));
 
-  const atrasados = filtrados.filter((e) => e.data < hoje);
+  const atrasados = filtrados.filter((e) => e.data < hoje && !e.congelado);
   const porDia = new Map<string, Evento[]>();
   for (const e of filtrados) if (e.data >= gIni && e.data <= gFim) porDia.set(e.data, [...(porDia.get(e.data) ?? []), e]);
 
@@ -127,7 +128,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
 
   function Item({ e, completo }: { e: Evento; completo?: boolean }) {
     const info = TIPO_INFO[e.tipo]; const Icone = info.icone;
-    const atrasado = e.data < hoje;
+    const atrasado = e.data < hoje && !e.congelado;
     return (
       <Link prefetch={false} href={`/processos/${e.processoId}`} title={`${info.nome} · ${e.codigo} · ${e.cliente} · ${e.rotulo}`}
         className={`block rounded border px-1.5 py-1 text-[11px] leading-tight transition-colors hover:border-line-strong ${atrasado ? "border-bad/40 bg-bad/5" : "border-line bg-surface"}`}>
