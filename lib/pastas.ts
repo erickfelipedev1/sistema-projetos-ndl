@@ -14,6 +14,8 @@ export const PASTAS: Pasta[] = [
     dica: "Pedido de cotação: vai para o Agenciamento da NLG (NowTrace) e a resposta volta sozinha para esta pasta." },
   { chave: "simulacao:frete_rod", rotulo: "Frete rodoviário", grupo: "Simulação", frete: "rod",
     dica: "Pedido de cotação do rodoviário: vai para o Transporte da NLG (NowTrace) e a resposta volta sozinha para esta pasta." },
+  { chave: "simulacao:solicitacao", rotulo: "Solicitação de simulação", grupo: "Simulação",
+    dica: "Pedidos para quem monta a simulação (Alycia), que recebe o aviso no sino. Não precisa de resposta aqui." },
   { chave: "simulacao:montagem", rotulo: "Montagem e feedback", grupo: "Simulação",
     dica: "Planilha da simulação, observações para o CS (NCM, certificação, radar) e o retorno do cliente." },
   { chave: "handover:documentacao", rotulo: "Documentação", grupo: "Handover", restrita: "handover",
