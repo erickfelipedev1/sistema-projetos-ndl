@@ -50,8 +50,8 @@ export default async function Distribuicao({ searchParams }: { searchParams: Pro
         </td>
         <td><PlanoTag plano={e.plano} /></td>
         <td className="whitespace-nowrap">
-          <StatusBadge tipo={statusPrazo(e.dias_restantes, e.atrasada, e)} texto={prazoTexto(e.dias_restantes, e.atrasada, e)} />
-          <div className="num mt-0.5 text-[11px] text-subtle">{dataBR(e.prazo_em)}</div>
+          <StatusBadge tipo={statusPrazo(e.dias_restantes, e.atrasada, e)} texto={naDistribuicao && !e.prazo_em ? "Começa ao direcionar" : prazoTexto(e.dias_restantes, e.atrasada, e)} />
+          {e.prazo_em && <div className="num mt-0.5 text-[11px] text-subtle">{dataBR(e.prazo_em)}</div>}
         </td>
         <td className="text-muted">{naDistribuicao ? "Distribuição" : `Sourcing · ${e.checklist_total ? `${e.checklist_feitos}/${e.checklist_total}` : "—"}`}</td>
         <td>
@@ -94,7 +94,7 @@ export default async function Distribuicao({ searchParams }: { searchParams: Pro
         <div className="card-header">
           <div>
             <h2 className="card-title">Aguardando distribuição</h2>
-            <p className="card-sub">Ao direcionar, a Distribuição é concluída e o Sourcing começa com a pessoa escolhida (no plano Simulação, vai direto para a Simulação)</p>
+            <p className="card-sub">Aqui o prazo não corre. Ao direcionar, a Distribuição é concluída e o Sourcing começa com a pessoa escolhida, com o prazo contando desse dia (no plano Simulação, vai direto para a Simulação)</p>
           </div>
         </div>
         {aguardando.length ? <Tabela itens={aguardando} /> : <EmptyState compacto titulo="Nada para distribuir" texto="Todos os projetos já têm quem conduza." />}

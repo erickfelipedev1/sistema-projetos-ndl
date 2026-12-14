@@ -168,7 +168,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const noProjeto = !!atual && !!simEtapa && atual.ordem <= simEtapa.ordem;
   // esperando a NLG ou o cliente: o prazo está parado, não há data para mostrar
   const prazoPausado = !!atual && p.status === "ativo" && !atual.prazo_em && (!!atual.aguardando_nlg || !!atual.aguardando_cliente);
-  const limiteProj = !atual || p.status !== "ativo" || prazoPausado ? null : !noProjeto ? atual.prazo_em
+  // na Distribuição o prazo ainda não corre: começa quando o projeto é direcionado (supabase/051)
+  const naDistribuicao = p.status === "ativo" && atual?.nome === "Distribuição" && !atual.prazo_em;
+  const limiteProj = !atual || p.status !== "ativo" || prazoPausado || naDistribuicao ? null : !noProjeto ? atual.prazo_em
     : addDiasUteis(atual.prazo_em && atual.prazo_em > hoje ? atual.prazo_em : hoje,
         etapas.filter((e) => e.ordem > atual.ordem && e.ordem <= simEtapa!.ordem && e.status === "pendente").reduce((s, e) => s + (e.prazo_dias_uteis ?? 0), 0), feriados);
   const limiteAtrasado = !!limiteProj && limiteProj < hoje;
@@ -346,9 +348,9 @@ export default async function DetalheProcesso({ params, searchParams }: { params
         </div>
         <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">{noProjeto ? "Entregar o projeto até" : p.status === "ativo" && limiteProj ? `Prazo de ${atual ? nomeCurto(atual.nome) : "—"}` : "Início"}</p>
-          <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : prazoPausado ? "pausado" : dataBR(inicioProj)}</p>
+          <p className={`num mt-1 text-[18px] leading-tight font-semibold ${limiteAtrasado ? "text-bad-ink" : "text-ink"}`}>{limiteProj ? dataBR(limiteProj) : prazoPausado ? "pausado" : naDistribuicao ? "a definir" : dataBR(inicioProj)}</p>
           <p className="text-xs text-muted">
-            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : prazoPausado ? `aguardando ${atual?.aguardando_nlg ? "a NLG" : "o cliente"} · início ${dataBR(inicioProj)}` : atual?.nome === "Handover" ? "Handover sem prazo fixo" : ""}
+            {limiteProj ? `${limiteAtrasado ? `${du(diasUteisEntre(limiteProj, hoje, feriados))} de atraso` : `faltam ${du(diasUteisEntre(hoje, limiteProj, feriados))}`} · início ${dataBR(inicioProj)}` : p.status === "concluido" ? `Finalizado em ${dataBR(p.concluido_em ? paraDataBR(p.concluido_em) : null)}` : prazoPausado ? `aguardando ${atual?.aguardando_nlg ? "a NLG" : "o cliente"} · início ${dataBR(inicioProj)}` : naDistribuicao ? "o prazo começa ao direcionar o projeto" : atual?.nome === "Handover" ? "Handover sem prazo fixo" : ""}
           </p>
           {p.data_entrega && <p className="text-xs text-muted">Entrega combinada: <span className="num text-ink">{dataBR(p.data_entrega)}</span></p>}
         </div>
@@ -378,11 +380,11 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                   <p className="eyebrow">Etapa atual · {atual.area}</p>
                   <h2 className="text-[15px] font-semibold text-ink">{atual.nome}</h2>
                 </div>
-                <StatusBadge tipo={stAtual} texto={prazoTexto(diasAtual, atrasada, espera)} />
+                <StatusBadge tipo={stAtual} texto={naDistribuicao ? "Aguardando direcionar" : prazoTexto(diasAtual, atrasada, espera)} />
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-line px-4 py-3 text-[13px] md:grid-cols-5">
                 <div className="min-w-0"><dt className="text-[11px] text-muted">Responsável</dt><dd className="mt-1 min-w-0"><Responsavel ids={atual.responsaveis} label={atual.responsaveis_label} mapa={mapaPerfis} /></dd></div>
-                <div><dt className="text-[11px] text-muted">Prazo</dt><dd className="mt-1">{atual.prazo_dias_uteis != null ? du(atual.prazo_dias_uteis) : atual.nome === "Handover" ? "sem prazo fixo" : "—"}</dd></div>
+                <div><dt className="text-[11px] text-muted">Prazo</dt><dd className="mt-1">{atual.prazo_dias_uteis != null ? du(atual.prazo_dias_uteis) : atual.nome === "Handover" ? "sem prazo fixo" : naDistribuicao ? "começa ao direcionar" : "—"}</dd></div>
                 <div><dt className="text-[11px] text-muted">Início</dt><dd className="num mt-1">{dataHoraBR(atual.iniciado_em)}</dd></div>
                 <div><dt className="text-[11px] text-muted">Previsão</dt><dd className={`num mt-1 ${atrasada ? "font-medium text-bad-ink" : ""}`}>{aguardandoNLG ? <span className="text-sky-700">pausado · NLG</span> : aguardando ? <span className="text-primary">pausado</span> : dataBR(atual.prazo_em)}</dd></div>
                 <div><dt className="text-[11px] text-muted">Checklist</dt><dd className="num mt-1">{checkAtual.length ? `${checkAtual.length - pendentes.length}/${checkAtual.length}` : "—"}</dd></div>

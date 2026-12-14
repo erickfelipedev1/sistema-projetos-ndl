@@ -11,7 +11,7 @@ type Tipo = "entrega" | "etapa" | "item";
 type Evento = {
   chave: string; tipo: Tipo; data: string; rotulo: string; processoId: string;
   codigo: string; cliente: string; clienteId: string | null; pausado: boolean; resp: string[];
-  congelado: boolean; // processo pausado: o prazo não corre, então nunca conta como atrasado
+  congelado: boolean; // processo pausado ou ainda na Distribuição: o prazo não corre, então nunca conta como atrasado
 };
 type ProcMin = { id: string; codigo: string; cliente: string; cliente_id: string | null; status: string };
 
@@ -72,7 +72,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
       if (!data || data.length < 1000) return out;
     }
   }
-  const [ent, etp, itn, procs] = await Promise.all([
+  const [ent, etp, itn, procs, dist] = await Promise.all([
     todas((de, ate) => supabase.from("processos").select("id,codigo,cliente,cliente_id,status,data_entrega")
       .in("status", STATUS_ATIVOS).not("data_entrega", "is", null).lte("data_entrega", limite).order("id").range(de, ate)),
     todas((de, ate) => supabase.from("processo_etapas").select(`id,nome,prazo_em,responsaveis,aguardando_cliente,aguardando_nlg,processo_id,${procSel}`)
@@ -80,12 +80,14 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
     todas((de, ate) => supabase.from("processo_checklist").select(`id,titulo,prazo_em,responsavel_id,processo_etapas!inner(id,responsaveis,processo_id,${procSel})`)
       .eq("feito", false).not("prazo_em", "is", null).lte("prazo_em", limite).in("processo_etapas.processos.status", STATUS_ATIVOS).order("id").range(de, ate)),
     todas((de, ate) => supabase.from("processos").select("cliente_id,cliente").in("status", STATUS_ATIVOS).order("id").range(de, ate)),
+    todas((de, ate) => supabase.from("processo_etapas").select("processo_id").eq("nome", "Distribuição").eq("status", "em_andamento").order("id").range(de, ate)),
   ]);
 
   const um = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v);
+  const naDistribuicao = new Set((dist as { processo_id: string }[]).map((d) => d.processo_id));
   const eventos: Evento[] = [];
   for (const p of (ent ?? []) as (ProcMin & { data_entrega: string })[]) {
-    eventos.push({ chave: `e-${p.id}`, tipo: "entrega", data: p.data_entrega, rotulo: "Entrega do projeto", processoId: p.id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado", congelado: p.status === "pausado", resp: [] });
+    eventos.push({ chave: `e-${p.id}`, tipo: "entrega", data: p.data_entrega, rotulo: "Entrega do projeto", processoId: p.id, codigo: p.codigo, cliente: p.cliente, clienteId: p.cliente_id, pausado: p.status === "pausado", congelado: p.status === "pausado" || naDistribuicao.has(p.id), resp: [] });
   }
   type EtRow = { id: string; nome: string; prazo_em: string; responsaveis: string[] | null; aguardando_cliente: boolean; aguardando_nlg: boolean; processo_id: string; processos: ProcMin | ProcMin[] | null };
   for (const e of (etp ?? []) as unknown as EtRow[]) {
