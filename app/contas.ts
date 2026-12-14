@@ -36,17 +36,6 @@ async function criar(nome: string, cargo: string): Promise<Resultado> {
   return { ok: true, usuario, senha };
 }
 
-// Tela de login: "Primeiro acesso"
-export async function criarMinhaConta(nome: string, cargo: string): Promise<Resultado> {
-  if (!cargo) return { ok: false, erro: "Selecione o cargo" };
-  try {
-    return await criar(nome, cargo);
-  } catch (e) {
-    console.error("criarMinhaConta", e);
-    return { ok: false, erro: traduzErro(e instanceof Error ? e.message : String(e)) };
-  }
-}
-
 function traduzErro(msg: string) {
   if (msg.includes("SUPABASE_SERVICE_ROLE_KEY")) return "Configuração pendente no servidor (SUPABASE_SERVICE_ROLE_KEY). Avise o administrador.";
   if (/already.*registered|already exists/i.test(msg)) return "Já existe uma conta com esse usuário.";

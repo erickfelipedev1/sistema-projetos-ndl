@@ -24,6 +24,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const aguardandoSourcing = ((projetosAtuais ?? []) as { nome: string; responsaveis: string[] }[]).filter((p) => p.nome === "Distribuição" || p.responsaveis.length !== 1).length;
   if (perfil?.trocar_senha) redirect("/trocar-senha");
   if (perfil?.tipo === "cliente") redirect("/portal");
+  // só entra quem é da equipe; sem perfil (ou se a leitura falhar), não mostra nada do sistema
+  if (perfil?.tipo !== "equipe") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas p-4">
+        <div className="card max-w-sm p-6 text-center">
+          <h1 className="text-lg font-semibold">Acesso não liberado</h1>
+          <p className="mt-1 text-[13px] text-muted">Não encontramos seu perfil. Recarregue a página e, se continuar, fale com um administrador.</p>
+        </div>
+      </main>
+    );
+  }
   const naoLidas = ((conversas ?? []) as { nao_lidas: number }[]).reduce((s, c) => s + (c.nao_lidas ?? 0), 0);
 
   return (
