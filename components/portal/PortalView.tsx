@@ -438,7 +438,7 @@ export default function PortalView({ dados, modo = "cliente", voltarHref, sair, 
         {!dados ? (
           <div className={`${cartao} nv-anim p-10 text-center`}>
             <p className="text-[15px] font-semibold">Acesso sem cliente vinculado</p>
-            <p className="mt-1 text-[13px] text-nv-muted">Fale com a equipe Rota 4S para liberar o seu acesso.</p>
+            <p className="mt-1 text-[13px] text-nv-muted">Fale com a equipe Route para liberar o seu acesso.</p>
           </div>
         ) : sel ? (
           <Rastreio key={sel.id} p={sel} onVoltar={() => setAberto(null)} />
@@ -472,7 +472,7 @@ export default function PortalView({ dados, modo = "cliente", voltarHref, sair, 
             </section>
           </>
         )}
-        <p className="text-center text-xs text-nv-faint">Dúvidas sobre o seu processo? Fale com o seu atendimento (CS) da Rota 4S.</p>
+        <p className="text-center text-xs text-nv-faint">Dúvidas sobre o seu processo? Fale com o seu atendimento (CS) da Route.</p>
       </main>
     </div>
   );
