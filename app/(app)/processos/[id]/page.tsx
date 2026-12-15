@@ -183,11 +183,18 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const radarRel = (Array.isArray(cliRel) ? cliRel[0] : cliRel)?.cliente_radar;
   const radar = Array.isArray(radarRel) ? radarRel[0] ?? null : radarRel ?? null;
   const nomeFornecedor = new Map(fornecedoresProc.map((f) => [f.id, f.fabrica]));
+  // pasta em que o arquivo aparece no portal (mesma regra de supabase/055)
+  const pastaPortal = (a: { processo_etapa_id?: string | null; processo_fornecedor_id?: string | null }) => {
+    const e = a.processo_etapa_id ? etapas.find((x) => x.id === a.processo_etapa_id) : a.processo_fornecedor_id ? etapas.find((x) => x.nome === "Sourcing") : null;
+    return e ? nomeCurto(e.nome) : "Outros";
+  };
   const gruposAnexos: GrupoAnexos[] = [
     { chave: "portal", titulo: "No portal do cliente", destaque: true, compartilhar: true,
-      sub: "O cliente vê e baixa estes arquivos no portal (ex.: cotações dos fornecedores). Arquivos anexados aqui já vão liberados.",
-      vazio: "Nada liberado ainda. Anexe aqui ou use o olho em qualquer arquivo abaixo ou na aba Fornecedores.",
-      anexos: anexos.filter((a) => a.visivel_cliente), destino: { processo_id: p.id, visivel_cliente: true } },
+      sub: "O cliente vê e baixa estes arquivos no portal, em pastas por etapa (ex.: Sourcing, estimativa de custos na Simulação). Só PDF. Escolha a pasta e anexe: já vai liberado.",
+      vazio: "Nada liberado ainda. Anexe aqui ou use o olho em qualquer PDF abaixo ou na aba Fornecedores.",
+      anexos: anexos.filter((a) => a.visivel_cliente).map((a) => ({ ...a, nome: `${pastaPortal(a)} · ${a.nome}` })),
+      destino: { processo_id: p.id, visivel_cliente: true },
+      pastas: etapas.map((e) => ({ id: e.id, nome: nomeCurto(e.nome) })), pastaPadrao: atual?.id ?? null },
     ...(atual ? [{ chave: atual.id, titulo: `${atual.ordem}. ${nomeCurto(atual.nome)}`, sub: "Etapa atual · interno", compartilhar: true,
       anexos: anexosAtual, destino: { processo_id: p.id, processo_etapa_id: atual.id } }] : []),
     { chave: "geral", titulo: "Arquivos do cliente / gerais", sub: "Documentos do processo que não são de uma etapa específica · interno", compartilhar: true,

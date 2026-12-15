@@ -319,6 +319,6 @@ export type Mensagem = {
 };
 
 export type PortalEtapa = { ordem: number; nome: string; area: string; tipo: string; status: "pendente" | "em_andamento" | "concluida"; iniciado_em: string | null; concluido_em: string | null; aguardando_cliente?: boolean; aguardando_o_que?: string | null };
-export type PortalDocumento = { id: string; nome: string; tamanho: number | null; tipo_mime: string | null; em: string };
+export type PortalDocumento = { id: string; nome: string; tamanho: number | null; tipo_mime: string | null; em: string; etapa?: string | null; etapa_ordem?: number | null };
 export type PortalProcesso = { id: string; codigo: string; plano: string | null; status: string; descricao: string | null; aberto_em: string; concluido_em: string | null; previsao: string | null; etapas: PortalEtapa[]; documentos?: PortalDocumento[] };
 export type PortalDados = { cliente: { id: string; nome: string }; processos: PortalProcesso[] } | null;

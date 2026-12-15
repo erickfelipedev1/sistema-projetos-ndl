@@ -11,7 +11,12 @@ import SubmitButton from "@/components/ui/SubmitButton";
 export type AnexoView = { id: string; nome: string; tamanho: number | null; autor: string | null; created_at: string; visivel_cliente?: boolean };
 export type Destino = { processo_id?: string | null; processo_etapa_id?: string | null; cliente_id?: string | null; processo_fornecedor_id?: string | null; visivel_cliente?: boolean; categoria?: string };
 /** compartilhar: mostra o botão de liberar/retirar o arquivo do portal do cliente */
-export type GrupoAnexos = { chave: string; titulo: string; sub?: string; href?: string; destaque?: boolean; anexos: AnexoView[]; destino?: Destino; compartilhar?: boolean; vazio?: string };
+export type GrupoAnexos = { chave: string; titulo: string; sub?: string; href?: string; destaque?: boolean; anexos: AnexoView[]; destino?: Destino; compartilhar?: boolean; vazio?: string;
+  /** pastas (etapas) para escolher onde o arquivo entra — usado no grupo do portal do cliente */
+  pastas?: { id: string; nome: string }[]; pastaPadrao?: string | null };
+
+/** o portal do cliente aceita só PDF (supabase/055) */
+export const ehPdf = (nome: string) => /\.pdf$/i.test(nome.trim());
 
 export const LIMITE_MB = 50;
 
@@ -66,6 +71,8 @@ export function useEnviar(destino: Destino) {
     setErro(null);
     const grandes = lista.filter((f) => f.size > LIMITE_MB * 1024 * 1024);
     if (grandes.length) return setErro(`Arquivo acima de ${LIMITE_MB} MB: ${grandes.map((g) => g.name).join(", ")}`);
+    const naoPdf = destino.visivel_cliente ? lista.filter((f) => !ehPdf(f.name)) : [];
+    if (naoPdf.length) return setErro(`O portal do cliente aceita só PDF. Converta para PDF e anexe de novo: ${naoPdf.map((f) => f.name).join(", ")}`);
     setEnviando(true);
     const supabase = createClient();
     try {
@@ -136,7 +143,9 @@ function Baixar({ id }: { id: string }) {
 function Grupo({ g, autores }: { g: GrupoAnexos; autores: Record<string, string> }) {
   const ref = useRef<HTMLInputElement>(null);
   const [sobre, setSobre] = useState(false);
-  const { enviar, enviando, erro } = useEnviar(g.destino ?? {});
+  const [pasta, setPasta] = useState(g.pastaPadrao ?? "");
+  const destino = g.destino && g.pastas ? { ...g.destino, processo_etapa_id: pasta || null } : g.destino;
+  const { enviar, enviando, erro } = useEnviar(destino ?? {});
   return (
     <section
       className={`rounded-md border ${sobre ? "border-primary-2 bg-primary-soft/40" : g.destaque ? "border-primary-2/40" : "border-line"}`}
@@ -152,12 +161,20 @@ function Grupo({ g, autores }: { g: GrupoAnexos; autores: Record<string, string>
           {g.sub && <p className="text-[11.5px] text-muted">{g.sub}</p>}
         </div>
         {g.destino && (
-          <>
+          <span className="flex items-center gap-1.5">
+            {g.pastas && (
+              <select value={pasta} onChange={(e) => setPasta(e.target.value)} aria-label="Pasta do cliente onde o arquivo entra" title="Pasta onde o cliente vai ver o arquivo"
+                className="h-7 rounded-md border border-line bg-surface px-1.5 text-xs text-ink">
+                {g.pastas.map((p) => <option key={p.id} value={p.id}>Pasta: {p.nome}</option>)}
+                <option value="">Pasta: Outros documentos</option>
+              </select>
+            )}
             <button type="button" className="btn-quiet h-7 text-xs" onClick={() => ref.current?.click()} disabled={enviando}>
               {enviando ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {enviando ? "Enviando…" : "Anexar"}
             </button>
-            <input ref={ref} type="file" multiple hidden onChange={(e) => { if (e.target.files) enviar(e.target.files); e.target.value = ""; }} />
-          </>
+            <input ref={ref} type="file" multiple hidden accept={g.destino.visivel_cliente ? ".pdf,application/pdf" : undefined}
+              onChange={(e) => { if (e.target.files) enviar(e.target.files); e.target.value = ""; }} />
+          </span>
         )}
       </header>
       {erro && <p className="border-t border-line px-3 py-2 text-xs text-bad-ink">{erro}</p>}
@@ -173,7 +190,9 @@ function Grupo({ g, autores }: { g: GrupoAnexos; autores: Record<string, string>
                 </p>
               </div>
               <Baixar id={a.id} />
-              {g.compartilhar && (
+              {g.compartilhar && !a.visivel_cliente && !ehPdf(a.nome) ? (
+                <span className="rounded p-1.5 text-line-strong" title="Só PDF pode ir para o portal do cliente"><EyeOff size={15} aria-label="Só PDF pode ir para o portal do cliente" /></span>
+              ) : g.compartilhar && (
                 <form action={compartilharAnexo}>
                   <input type="hidden" name="id" value={a.id} /><input type="hidden" name="visivel" value={a.visivel_cliente ? "0" : "1"} />
                   <SubmitButton className={`rounded p-1.5 ${a.visivel_cliente ? "text-ok-ink hover:bg-sunken" : "text-subtle hover:bg-sunken hover:text-ink"}`} pendente="…"
