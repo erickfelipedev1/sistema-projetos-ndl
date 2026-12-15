@@ -505,6 +505,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 { chave: "checklist", rotulo: "Checklist", href: tabHrefEtapa("checklist"), contagem: checkAtual.length ? checkAtual.length - pendentes.length : undefined },
                 ...(semSegmentos ? [] : [{ chave: "segmentos", rotulo: "Segmentos", href: tabHref("segmentos"), contagem: segmentos.length || undefined }]),
                 { chave: "fornecedores", rotulo: "Fornecedores", href: tabHref("fornecedores"), contagem: fornecedoresProc.length || undefined },
+                { chave: "portal", rotulo: "Portal do cliente", href: tabHref("portal"), contagem: anexos.filter((a) => a.visivel_cliente).length || undefined },
                 ...(anexosAntigos.length || tab === "documentos" ? [{ chave: "documentos", rotulo: "Arquivos antigos", href: tabHref("documentos"), contagem: anexosAntigos.length || undefined }] : []),
                 { chave: "comentarios", rotulo: "Comentários", href: tabHref("comentarios"), contagem: todosComentarios.length || undefined },
                 ...(temOrdem ? [{ chave: "ordem", rotulo: "Ordem", href: tabHref("ordem") }] : []),
@@ -601,6 +602,16 @@ export default async function DetalheProcesso({ params, searchParams }: { params
               {tab === "fornecedores" && (
                 <FornecedoresProcesso processoId={p.id} fornecedores={fornecedoresProc} anexos={anexos} autores={nomes}
                   catalogo={(catalogoData ?? []) as { id: string; nome: string; produto: string | null }[]} />
+              )}
+
+              {tab === "portal" && (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted">
+                    Documentos que o cliente vê e baixa no portal, em pastas por etapa. Escolha a pasta, clique em Anexar (ou arraste o arquivo) — só PDF.
+                    Para conferir, use <Link href={`/clientes/${p.cliente_id}/portal`} className="font-medium text-primary-2 hover:underline">Ver como o cliente</Link>.
+                  </p>
+                  <Anexos grupos={gruposAnexos.filter((g) => g.chave === "portal")} autores={nomes} />
+                </div>
               )}
 
               {tab === "documentos" && (
