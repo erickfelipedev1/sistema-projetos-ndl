@@ -39,7 +39,7 @@ export default function LoginPage() {
     <main className="grid min-h-screen lg:grid-cols-[1fr_minmax(420px,520px)]">
       <section className="hidden flex-col justify-between bg-[#10304f] p-10 text-white lg:flex">
         <div className="flex items-center gap-2.5">
-          <Image src="/marca-rota4s-branco.png" alt="Rota 4S" width={862} height={160} priority className="h-12 w-auto" />
+          <Image src="/marca-route-branco.svg" alt="Route" width={1770} height={545} unoptimized priority className="h-16 w-auto" />
         </div>
         <div className="max-w-md">
           <h1 className="text-[28px] leading-tight font-semibold">Central de operações dos processos de importação.</h1>
@@ -58,7 +58,7 @@ export default function LoginPage() {
 
       <section className="flex items-center justify-center bg-canvas p-6">
         <div className="w-full max-w-sm">
-          <Image src="/marca-rota4s.png" alt="Rota 4S" width={862} height={160} priority className="mx-auto mb-8 h-12 w-auto lg:hidden" />
+          <Image src="/marca-route.svg" alt="Route" width={1770} height={545} unoptimized priority className="mx-auto mb-8 h-14 w-auto lg:hidden" />
             <form onSubmit={enviar} className="card space-y-4 p-6">
               <div>
                 <h2 className="text-lg font-semibold">Entrar</h2>

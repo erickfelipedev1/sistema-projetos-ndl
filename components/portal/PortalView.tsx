@@ -407,7 +407,7 @@ export default function PortalView({ dados, modo = "cliente", voltarHref, sair, 
         <div className="mx-auto max-w-[1180px] px-4 pt-4 sm:px-8">
           <header className="nv-desce flex flex-wrap items-center gap-x-5 gap-y-3">
             <div className="flex items-center gap-3">
-              <Image src="/marca-rota4s-branco.png" alt="Rota 4S" width={862} height={160} priority className="h-8 w-auto" />
+              <Image src="/marca-route-branco.svg" alt="Route" width={1770} height={545} unoptimized priority className="h-10 w-auto" />
               <span className="border-l border-nv-line pl-3 text-[11px] leading-tight text-nv-muted">Portal do cliente</span>
             </div>
             <span className="ml-auto hidden items-center gap-2 text-[13px] text-nv-muted md:flex"><CalendarDays size={16} /> {dataHoje}</span>
