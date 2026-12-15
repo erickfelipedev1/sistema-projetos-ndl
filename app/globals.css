@@ -35,6 +35,18 @@
   --radius-card: 8px;
   --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-pop: 0 8px 24px rgba(16, 24, 40, 0.12);
+  /* Portal do cliente — paleta corporativa (uso funcional: azul = interação, laranja = destaque, verde = conclusão) */
+  --color-nv-bg: #071426;
+  --color-nv-panel: #10243b;
+  --color-nv-card: #132943;
+  --color-nv-hover: #1a3556;
+  --color-nv-line: #223c5a;
+  --color-nv-blue: #2789d8;
+  --color-nv-orange: #f28c28;
+  --color-nv-green: #18a879;
+  --color-nv-text: #f4f6fa;
+  --color-nv-muted: #9baabd;
+  --color-nv-faint: #6f829a;
 }
 
 :root { color-scheme: light; }
@@ -87,3 +99,42 @@ input[type="checkbox"] { accent-color: var(--color-primary); }
 
 details > summary::-webkit-details-marker { display: none; }
 details > summary { list-style: none; }
+
+/* ------------------------------------------------------------------
+   Portal do cliente — movimento (entradas, crescimento, toque)
+   ------------------------------------------------------------------ */
+@keyframes nv-entrar { from { opacity: 0; transform: translateY(22px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes nv-desce { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+@keyframes nv-titulo { from { opacity: 0; transform: translateX(-40px); filter: blur(6px); letter-spacing: .08em; } to { opacity: 1; transform: none; filter: none; } }
+@keyframes nv-cresce-x { from { transform: scaleX(0); } }
+@keyframes nv-barra { from { transform: translateX(-50%) scaleY(0); } }
+@keyframes nv-encher { from { width: 0; } }
+@keyframes nv-arco { from { stroke-dasharray: 0 400; } }
+@keyframes nv-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes nv-painel { from { opacity: 0; transform: translateX(60px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes nv-pulso { 0% { box-shadow: 0 0 0 0 rgba(39,137,216,.55); } 70% { box-shadow: 0 0 0 10px rgba(39,137,216,0); } 100% { box-shadow: 0 0 0 0 rgba(39,137,216,0); } }
+@keyframes nv-onda { from { transform: scale(0); opacity: .35; } to { transform: scale(1); opacity: 0; } }
+@keyframes nv-kenburns { from { transform: scale(1.12) translate3d(-1.5%, 1%, 0); } to { transform: scale(1) translate3d(0, 0, 0); } }
+@keyframes nv-tremor { 0%,100% { transform: none; } 30% { transform: translateY(-3px) scale(1.02); } 60% { transform: translateY(1px) scale(.99); } }
+@keyframes nv-varre { from { left: -33%; } to { left: 100%; } }
+@keyframes nv-balanca { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(0); } }
+
+.nv-anim { animation: nv-entrar .7s cubic-bezier(.2,.9,.25,1.15) both; }
+.nv-desce { animation: nv-desce .6s cubic-bezier(.2,.8,.2,1) both; }
+.nv-titulo { animation: nv-titulo .9s cubic-bezier(.2,.8,.2,1) .15s both; }
+.nv-cresce-x { transform-origin: left; animation: nv-cresce-x .8s cubic-bezier(.2,.8,.2,1) .4s both; }
+.nv-barra { transform-origin: bottom; animation: nv-barra .9s cubic-bezier(.2,.9,.25,1.2) both; }
+.nv-encher { animation: nv-encher 1.1s cubic-bezier(.2,.8,.2,1) both; }
+.nv-arco { animation: nv-arco 1.2s cubic-bezier(.2,.8,.2,1) both; }
+.nv-pop { animation: nv-pop .5s cubic-bezier(.2,.9,.25,1.3) both; }
+.nv-painel { animation: nv-painel .55s cubic-bezier(.2,.9,.25,1.1) both; }
+.nv-pulso { animation: nv-pulso 1.8s ease-out infinite; }
+.nv-kenburns { animation: nv-kenburns 18s ease-out both; }
+.nv-tremor { animation: nv-tremor .45s cubic-bezier(.3,.7,.3,1.4); }
+.nv-varre { animation: nv-varre 2.6s ease-in-out infinite; }
+.nv-balanca { animation: nv-balanca 2.4s ease-in-out infinite; transform-origin: 50% 80%; }
+@media (prefers-reduced-motion: reduce) { .nv-varre, .nv-balanca { animation: none; } }
+.nv-press { transition: transform .15s ease, background-color .2s ease, border-color .2s ease, box-shadow .3s ease; }
+.nv-press:active { transform: scale(.95); }
+.nv-ripple { position: absolute; border-radius: 9999px; background: #f4f6fa; pointer-events: none; animation: nv-onda .65s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .nv-anim, .nv-desce, .nv-titulo, .nv-cresce-x, .nv-encher, .nv-pop, .nv-painel { animation: none; } }

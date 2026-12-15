@@ -1,87 +1,129 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Download, FileText, Loader2, PackageCheck, Search, Ship, X } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowLeft, CalendarDays, Check, Download, Eye, FileText, Hourglass, Loader2, LogOut, PackageCheck, Search, X } from "lucide-react";
 import type { PortalDados, PortalDocumento, PortalProcesso } from "@/lib/types";
 import { linkDocumentoPortal } from "@/app/actions";
 import { tamanhoTexto } from "@/components/anexos/Anexos";
 import { dataBR } from "@/lib/format";
 import { paraDataBR } from "@/lib/diasUteis";
 import { nomeCurto } from "@/lib/status";
-import EmptyState from "@/components/ui/EmptyState";
 
-/* Visão do cliente no estilo "follow-up": indicadores, tabela resumo e painel lateral com a linha do tempo.
+/* Portal do cliente (mesmo visual do portal do NowTrace): banner com o nome do cliente, três indicadores,
+   um cartão por processo (etapas, previsão e o que está acontecendo) e painel lateral com datas e documentos.
    O cliente vê só etapas e datas — sem responsáveis, checklist, comentários ou arquivos internos. */
 
 const dia = (ts: string | null) => (ts ? paraDataBR(ts) : null);
 const dBR = (ts: string | null) => (ts ? dataBR(dia(ts)) : "—");
-const curta = (ts: string | null) => (ts ? dBR(ts).slice(0, 5) : "—");
-const diasEntre = (a: string, b: string) => Math.max(0, Math.round((+new Date(dia(b)!) - +new Date(dia(a)!)) / 864e5));
-const fmtD = (v: number | null) => (v == null ? "—" : `${(Math.round(v * 10) / 10).toLocaleString("pt-BR")} d`);
-
-type Grupo = "" | "andamento" | "aguardando" | "concluido";
+const atraso = (i = 0, passo = 70) => ({ animationDelay: `${i * passo}ms` }) as React.CSSProperties;
 
 const atualDe = (p: PortalProcesso) => p.etapas.find((e) => e.status === "em_andamento");
 const feitasDe = (p: PortalProcesso) => p.etapas.filter((e) => e.status === "concluida").length;
 const concluidoDe = (p: PortalProcesso) => p.status === "concluido";
-const aguardando = (p: PortalProcesso) => !!atualDe(p)?.aguardando_cliente;
+const aguardando = (p: PortalProcesso) => !concluidoDe(p) && !!atualDe(p)?.aguardando_cliente;
 
-function grupoDe(p: PortalProcesso): Grupo {
-  if (concluidoDe(p)) return "concluido";
-  if (aguardando(p)) return "aguardando";
-  return "andamento";
+// o que acontece em cada etapa, em palavras do cliente
+const SOBRE: Record<string, string> = {
+  Onboarding: "Recebemos o seu pedido e estamos organizando as informações.",
+  "Distribuição": "Estamos definindo quem vai conduzir o seu projeto.",
+  Sourcing: "Estamos buscando e avaliando fornecedores para o seu produto.",
+  "Simulação": "Estamos calculando os custos da importação.",
+  Handover: "Pedido fechado: acompanhamos pagamentos, produção, qualidade e embarque.",
+  "Pré-Embarque": "A carga está sendo preparada para embarcar.",
+};
+
+const titulo = (p: PortalProcesso) => (!p.plano ? "Importação" : p.plano === "Simulação" ? "Simulação de custos" : `Sourcing ${p.plano}`);
+
+const cartao = "rounded-[10px] border border-nv-line bg-nv-card";
+
+function Chip({ cor, children }: { cor: string; children: React.ReactNode }) {
+  return <span className="inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap" style={{ background: `${cor}26`, color: cor }}>{children}</span>;
 }
 
-function mediasPorEtapa(procs: PortalProcesso[]) {
-  const acc = new Map<number, { nome: string; soma: number; n: number }>();
-  procs.forEach((p) => p.etapas.forEach((e) => {
-    if (e.status !== "concluida" || !e.iniciado_em || !e.concluido_em) return;
-    const x = acc.get(e.ordem) ?? { nome: e.nome, soma: 0, n: 0 };
-    x.soma += diasEntre(e.iniciado_em, e.concluido_em); x.n += 1; acc.set(e.ordem, x);
-  }));
-  return [...acc.entries()].sort((a, b) => a[0] - b[0]).map(([ordem, x]) => ({ ordem, nome: x.nome, n: x.n, media: x.soma / x.n }));
+function Situacao({ p }: { p: PortalProcesso }) {
+  if (concluidoDe(p)) return <Chip cor="#18A879"><PackageCheck size={13} /> Concluído</Chip>;
+  if (p.status === "pausado") return <Chip cor="#9BAABD">Pausado</Chip>;
+  if (aguardando(p)) return <Chip cor="#F28C28"><Hourglass size={13} /> Aguardando você</Chip>;
+  return <Chip cor="#2789D8">Em andamento</Chip>;
 }
 
-function Pill({ p }: { p: PortalProcesso }) {
-  if (p.status === "pausado") return <span className="chip bg-sunken text-muted">Pausado</span>;
-  if (concluidoDe(p)) return <span className="chip bg-ok-soft text-ok-ink"><PackageCheck size={13} /> Entregue</span>;
+function Trilha({ p }: { p: PortalProcesso }) {
+  const concl = concluidoDe(p);
+  return (
+    <ol className="flex items-start" aria-label="Etapas do processo">
+      {p.etapas.map((e, i) => {
+        const feita = concl || e.status === "concluida", em = !concl && e.status === "em_andamento";
+        return (
+          <li key={e.ordem} className="relative flex flex-1 flex-col items-center text-center">
+            {i > 0 && <span aria-hidden className={`absolute top-[11px] right-1/2 left-[-50%] h-[3px] rounded-full ${feita || em ? "bg-nv-green" : "bg-nv-line"}`} />}
+            <span className={`relative z-10 grid h-6 w-6 place-items-center rounded-full border-2 ${feita ? "border-nv-green bg-nv-green text-nv-bg" : em ? "nv-pulso border-nv-blue bg-nv-blue" : "border-nv-line bg-nv-card"}`}>
+              {feita ? <Check size={13} strokeWidth={3.5} /> : em ? <span className="h-2 w-2 rounded-full bg-white" /> : null}
+            </span>
+            <span className={`mt-1.5 hidden text-[11.5px] leading-tight sm:block ${em ? "font-semibold text-nv-text" : feita ? "text-nv-muted" : "text-nv-faint"}`}>{nomeCurto(e.nome)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Cartao({ p, i, ativo, onAbrir }: { p: PortalProcesso; i: number; ativo: boolean; onAbrir: () => void }) {
   const atual = atualDe(p);
+  const concl = concluidoDe(p);
+  const espera = aguardando(p);
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      <span className="chip bg-primary-soft text-primary"><Ship size={13} /> {atual ? nomeCurto(atual.nome) : "Em andamento"}</span>
-      {aguardando(p) && <span className="chip bg-warn-soft text-warn-ink">Aguardando você</span>}
-    </span>
+    <button type="button" onClick={onAbrir} style={atraso(i + 4, 80)} aria-pressed={ativo}
+      className={`${cartao} nv-anim group grid w-full gap-4 p-5 text-left transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-nv-blue/60 hover:shadow-[0_22px_44px_-18px_rgba(0,0,0,.75)] ${ativo ? "border-nv-blue" : espera ? "border-nv-orange/60" : ""}`}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="num text-[13px] font-semibold text-nv-blue">{p.codigo}</p>
+          <h2 className="mt-0.5 text-[17px] font-semibold text-nv-text">{titulo(p)}</h2>
+          <div className="mt-2"><Situacao p={p} /></div>
+        </div>
+        <div className="sm:text-right">
+          <p className="text-[11px] tracking-[.12em] text-nv-muted uppercase">{concl ? "Concluído em" : "Previsão de entrega"}</p>
+          <p className={`num mt-0.5 text-[22px] leading-tight font-semibold ${concl ? "text-nv-green" : "text-nv-text"}`}>{concl ? dBR(p.concluido_em) : p.previsao ? dataBR(p.previsao) : "a definir"}</p>
+        </div>
+      </div>
+      <Trilha p={p} />
+      {espera ? (
+        <p className="rounded-lg px-3 py-2 text-[13px] text-nv-orange" style={{ background: "#F28C281F" }}>
+          <strong className="font-semibold">Precisamos do seu retorno:</strong> {atual?.aguardando_o_que ?? "fale com o seu atendimento"}.
+        </p>
+      ) : !concl && p.status !== "pausado" && atual ? (
+        <p className="text-[13px] text-nv-muted"><strong className="font-semibold text-nv-text">Agora: {nomeCurto(atual.nome)}.</strong> {SOBRE[atual.nome] ?? ""}</p>
+      ) : null}
+      <span className="text-xs font-medium text-nv-blue group-hover:underline">Ver datas e documentos →</span>
+    </button>
   );
 }
 
-function Kpi({ label, valor, sub, cor, ativo, onClick }: { label: string; valor: string | number; sub: string; cor: string; ativo?: boolean; onClick?: () => void }) {
-  const Tag = onClick ? "button" : "div";
+function Kpi({ label, valor, sub, cor, i, ativo, onClick }: { label: string; valor: number; sub: string; cor: string; i: number; ativo: boolean; onClick: () => void }) {
   return (
-    <Tag type={onClick ? "button" : undefined} onClick={onClick}
-      className={`relative grid gap-1 overflow-hidden rounded-xl border bg-surface px-4 py-3 text-left ${onClick ? "cursor-pointer hover:border-primary-2" : ""} ${ativo ? "border-primary-2 ring-2 ring-primary-soft" : "border-line"}`}>
-      <span aria-hidden className="absolute top-0 bottom-0 left-0 w-1" style={{ background: cor }} />
-      <span className="text-xs font-medium text-muted">{label}</span>
-      <span className="num text-[26px] leading-none font-bold text-ink">{valor}</span>
-      <span className="text-xs text-muted">{sub}</span>
-    </Tag>
+    <button type="button" onClick={onClick} aria-pressed={ativo} style={atraso(i, 90)}
+      className={`${cartao} nv-anim group relative flex min-w-0 flex-col gap-1.5 overflow-hidden p-3 text-left sm:gap-2 sm:p-4 transition-[transform,background-color,border-color] duration-300 hover:-translate-y-1 hover:bg-nv-hover ${ativo ? "border-nv-blue" : ""}`}>
+      <span aria-hidden className={`absolute inset-x-0 top-0 h-[3px] origin-left transition-transform duration-500 ${ativo ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"}`} style={{ background: cor }} />
+      <span className="text-[11.5px] leading-tight font-medium text-nv-muted sm:text-[12.5px]">{label}</span>
+      <span className="num text-[26px] leading-none sm:text-[30px] font-semibold tracking-tight" style={{ color: valor && cor !== "#2789D8" ? cor : "#F4F6FA" }}>{valor}</span>
+      <span className="hidden text-xs text-nv-muted sm:block">{sub}</span>
+    </button>
   );
-}
-
-function Barra({ pct, cor }: { pct: number; cor: string }) {
-  return <div className="h-2.5 overflow-hidden rounded-md bg-sunken"><div className="h-full rounded-md" style={{ width: `${pct}%`, background: cor }} /></div>;
 }
 
 function Documento({ d }: { d: PortalDocumento }) {
   const [carregando, setCarregando] = useState(false);
   const [falhou, setFalhou] = useState(false);
   return (
-    <li className="flex items-center gap-2.5 py-2">
-      <FileText size={16} className="shrink-0 text-subtle" />
+    <li className="flex items-center gap-2.5 py-2.5">
+      <FileText size={16} className="shrink-0 text-nv-muted" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] text-ink" title={d.nome}>{d.nome}</p>
-        <p className="text-[11px] text-subtle">{tamanhoTexto(d.tamanho)}{d.tamanho ? " · " : ""}{dBR(d.em)}{falhou ? " · não foi possível baixar, tente de novo" : ""}</p>
+        <p className="truncate text-[13px] text-nv-text" title={d.nome}>{d.nome}</p>
+        <p className="text-[11px] text-nv-faint">{tamanhoTexto(d.tamanho)}{d.tamanho ? " · " : ""}{dBR(d.em)}{falhou ? " · não foi possível baixar, tente de novo" : ""}</p>
       </div>
-      <button type="button" className="btn-ghost h-8 text-xs" disabled={carregando}
+      <button type="button" disabled={carregando}
+        className="nv-press inline-flex h-8 items-center gap-1.5 rounded-md border border-nv-line bg-nv-panel px-2.5 text-xs text-nv-text hover:bg-nv-hover disabled:opacity-60"
         onClick={async () => {
           setCarregando(true); setFalhou(false);
           const url = await linkDocumentoPortal(d.id).catch(() => null);
@@ -94,63 +136,68 @@ function Documento({ d }: { d: PortalDocumento }) {
   );
 }
 
-function Detalhe({ p, medias, onClose }: { p: PortalProcesso; medias: Map<number, number>; onClose: () => void }) {
+function Painel({ p, onClose }: { p: PortalProcesso; onClose: () => void }) {
   const atual = atualDe(p);
-  const total = p.etapas.length;
-  const feitas = feitasDe(p);
   const concl = concluidoDe(p);
+  const feitas = feitasDe(p), total = p.etapas.length;
   return (
     <>
-      <div className="fixed inset-0 z-20 bg-[#0a141a]/40" onClick={onClose} aria-hidden />
-      <aside className="fixed top-0 right-0 bottom-0 z-30 flex w-[min(560px,100%)] flex-col bg-surface shadow-[-8px_0_30px_rgba(0,0,0,.18)]" aria-label="Detalhe do processo">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+      <div className="fixed inset-0 z-20 bg-[#030a14]/60" onClick={onClose} aria-hidden />
+      <aside className="nv-painel fixed top-0 right-0 bottom-0 z-30 flex w-[min(480px,100%)] flex-col overflow-y-auto border-l border-nv-line bg-nv-card text-nv-text" aria-label="Detalhe do processo">
+        <div className="flex items-start justify-between gap-3 border-b border-nv-line p-5">
           <div className="min-w-0">
-            <p className="num text-xs text-primary-2">{p.codigo}{p.plano ? ` · Plano ${p.plano}` : ""}</p>
-            <h3 className="mt-0.5 text-[17px] font-semibold text-ink">{p.descricao || "Processo de importação"}</h3>
-            <div className="mt-1.5"><Pill p={p} /></div>
+            <p className="num text-[13px] font-semibold text-nv-blue">{p.codigo}{p.plano ? ` · Plano ${p.plano}` : ""}</p>
+            <h3 className="mt-1 text-[17px] font-semibold">{titulo(p)}</h3>
+            <div className="mt-2.5"><Situacao p={p} /></div>
           </div>
-          <button onClick={onClose} aria-label="Fechar" className="rounded p-1.5 text-muted hover:bg-sunken"><X size={18} /></button>
+          <button onClick={onClose} aria-label="Fechar detalhes" className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-nv-muted hover:bg-nv-hover hover:text-nv-text"><X size={17} /></button>
         </div>
-        <div className="grid gap-5 overflow-y-auto px-5 pt-4 pb-8">
-          <div className="border-b border-line pb-4">
-            <p className={`text-[22px] leading-tight font-semibold ${concl ? "text-ok-ink" : "text-primary"}`}>
-              {concl ? `Chegou em ${dBR(p.concluido_em)}` : p.previsao ? `Previsão de chegada: ${dataBR(p.previsao)}` : "Previsão de chegada a definir"}
-            </p>
-            <p className="mt-1 text-[13px] text-muted">{feitas} de {total} etapas concluídas · aberto em {dBR(p.aberto_em)}</p>
-          </div>
-          {atual?.aguardando_cliente && (
-            <p className="rounded-md border border-warn/40 bg-warn-soft/60 px-3 py-2 text-[13px] text-warn-ink">
-              <strong className="font-semibold">Estamos aguardando {atual.aguardando_o_que ?? "o seu retorno"}.</strong> Assim que recebermos, seguimos com o processo.
+        <div className="grid gap-6 p-5">
+          <section className="rounded-[10px] border border-nv-line bg-nv-panel p-4">
+            <div className="flex items-start gap-3">
+              <CalendarDays size={18} className="mt-0.5 text-nv-muted" />
+              <div>
+                <p className="text-xs text-nv-muted">{concl ? "Concluído em" : "Previsão de entrega"}</p>
+                <p className="num mt-0.5 text-[22px] leading-tight font-semibold">{concl ? dBR(p.concluido_em) : p.previsao ? dataBR(p.previsao) : "A definir"}</p>
+                <p className="num mt-0.5 text-xs text-nv-muted">aberto em {dBR(p.aberto_em)}</p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-nv-line"><div className="nv-encher h-full rounded-full bg-nv-green" style={{ width: `${total ? (feitas / total) * 100 : 0}%`, animationDelay: "250ms" }} /></div>
+              <span className="num shrink-0 text-xs text-nv-muted">{feitas}/{total} etapas</span>
+            </div>
+          </section>
+
+          {aguardando(p) && (
+            <p className="rounded-lg px-3 py-2.5 text-[13px] text-nv-orange" style={{ background: "#F28C281F" }}>
+              <strong className="font-semibold">Estamos aguardando {atual?.aguardando_o_que ?? "o seu retorno"}.</strong> Assim que recebermos, seguimos com o processo.
             </p>
           )}
+
           {(p.documentos?.length ?? 0) > 0 && (
             <section>
-              <h4 className="mb-1 text-[12px] font-bold tracking-wider text-muted uppercase">Documentos ({p.documentos!.length})</h4>
-              <ul className="divide-y divide-line border-y border-line">{p.documentos!.map((d) => <Documento key={d.id} d={d} />)}</ul>
+              <h4 className="mb-1 text-[11px] font-semibold tracking-[.12em] text-nv-muted uppercase">Documentos ({p.documentos!.length})</h4>
+              <ul className="divide-y divide-nv-line border-y border-nv-line">{p.documentos!.map((d) => <Documento key={d.id} d={d} />)}</ul>
             </section>
           )}
+
           <section>
-            <h4 className="mb-3 text-[12px] font-bold tracking-wider text-muted uppercase">Etapas do processo</h4>
+            <h4 className="mb-3 text-[11px] font-semibold tracking-[.12em] text-nv-muted uppercase">Etapas</h4>
             <ol>
               {p.etapas.map((e, i) => {
-                const feita = e.status === "concluida", em = e.status === "em_andamento";
-                const dur = feita && e.iniciado_em && e.concluido_em ? diasEntre(e.iniciado_em, e.concluido_em) : null;
-                const media = medias.get(e.ordem) ?? null;
-                const cls = dur == null || media == null ? "bg-sunken text-muted" : dur > media * 1.25 + 1 ? "bg-bad-soft text-bad-ink" : dur > media ? "bg-warn-soft text-warn-ink" : "bg-ok-soft text-ok-ink";
+                const feita = concl || e.status === "concluida", em = !concl && e.status === "em_andamento";
                 return (
-                  <li key={e.ordem} className="relative grid grid-cols-[28px_1fr] gap-3 pb-5 last:pb-0">
-                    {i < p.etapas.length - 1 && <span aria-hidden className={`absolute top-[26px] -bottom-0.5 left-[13px] border-l-[3px] ${feita ? "border-solid border-ok" : "border-dashed border-line-strong"}`} />}
-                    <span className={`relative z-10 grid h-[26px] w-[26px] place-items-center rounded border-2 ${feita ? "border-ok bg-ok text-white" : em ? "border-primary bg-primary text-white ring-4 ring-primary-soft" : "border-line-strong bg-surface"}`}>
-                      {feita ? <Check size={14} strokeWidth={3.5} /> : em ? <span className="num text-[11px] font-semibold">{e.ordem}</span> : null}
+                  <li key={e.ordem} className="relative grid grid-cols-[26px_1fr] gap-3 pb-5 last:pb-0">
+                    {i < p.etapas.length - 1 && <span aria-hidden className={`absolute top-[26px] -bottom-0.5 left-[11px] border-l-[3px] ${feita ? "border-solid border-nv-green" : "border-dashed border-nv-line"}`} />}
+                    <span className={`relative z-10 grid h-6 w-6 place-items-center rounded-full border-2 ${feita ? "border-nv-green bg-nv-green text-nv-bg" : em ? "border-nv-blue bg-nv-blue" : "border-nv-line bg-nv-card"}`}>
+                      {feita ? <Check size={13} strokeWidth={3.5} /> : em ? <span className="h-2 w-2 rounded-full bg-white" /> : null}
                     </span>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className={`text-[14px] ${feita ? "font-bold text-ink" : em ? "font-bold text-primary" : "font-medium text-muted"}`}>{nomeCurto(e.nome)}</span>
-                        {feita && <span className="num text-xs text-ink">{dBR(e.concluido_em)}</span>}
-                        {em && <span className="num text-xs text-muted">desde {dBR(e.iniciado_em)}</span>}
-                        {dur != null && <span className={`num rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`} title={media != null ? `Média das suas importações: ${fmtD(media)}` : undefined}>{dur} d{media != null ? ` · média ${fmtD(media)}` : ""}</span>}
-                        {em && e.aguardando_cliente && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-semibold text-warn-ink">aguardando você</span>}
-                      </div>
+                      <p className={`text-[14px] ${em ? "font-semibold text-nv-text" : feita ? "font-medium text-nv-text" : "text-nv-faint"}`}>{nomeCurto(e.nome)}</p>
+                      <p className="num text-xs text-nv-muted">
+                        {feita && e.concluido_em ? `concluída em ${dBR(e.concluido_em)}` : em && e.iniciado_em ? `desde ${dBR(e.iniciado_em)}` : feita ? "concluída" : "a seguir"}
+                      </p>
+                      {em && SOBRE[e.nome] && <p className="mt-1 text-[12.5px] text-nv-muted">{SOBRE[e.nome]}</p>}
                     </div>
                   </li>
                 );
@@ -163,10 +210,13 @@ function Detalhe({ p, medias, onClose }: { p: PortalProcesso; medias: Map<number
   );
 }
 
-export default function PortalView({ dados }: { dados: PortalDados }) {
-  const [filtro, setFiltro] = useState<Grupo>("");
+type Filtro = "" | "andamento" | "aguardando" | "concluido";
+
+export default function PortalView({ dados, modo = "cliente", voltarHref, sair, nomeUsuario }: {
+  dados: PortalDados; modo?: "cliente" | "previa"; voltarHref?: string; sair?: () => Promise<void>; nomeUsuario?: string | null;
+}) {
+  const [filtro, setFiltro] = useState<Filtro>("");
   const [q, setQ] = useState("");
-  const [plano, setPlano] = useState("");
   const [aberto, setAberto] = useState<string | null>(null);
 
   useEffect(() => {
@@ -175,142 +225,96 @@ export default function PortalView({ dados }: { dados: PortalDados }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const procs = dados?.processos ?? [];
-  const concluidos = useMemo(() => procs.filter(concluidoDe), [procs]);
-  const mediasArr = useMemo(() => mediasPorEtapa(procs), [procs]);
-  const medias = useMemo(() => new Map(mediasArr.map((m) => [m.ordem, m.media])), [mediasArr]);
-  const planos = useMemo(() => [...new Set(procs.map((p) => p.plano).filter(Boolean) as string[])].sort(), [procs]);
+  const procs = useMemo(() => dados?.processos ?? [], [dados]);
+  const dataHoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" });
 
-  if (!dados) return <EmptyState titulo="Acesso sem cliente vinculado" texto="Fale com a equipe Rota 4S para liberar o seu acesso." />;
-
-  const nAnd = procs.filter((p) => grupoDe(p) === "andamento").length;
-  const nAg = procs.filter((p) => grupoDe(p) === "aguardando").length;
-  const nCon = concluidos.length;
-  const tempos = concluidos.filter((p) => p.concluido_em).map((p) => diasEntre(p.aberto_em, p.concluido_em!));
-  const tempoMedio = tempos.length ? tempos.reduce((a, b) => a + b, 0) / tempos.length : null;
-  const maxMedia = Math.max(1, ...mediasArr.map((m) => m.media));
-
+  const nAg = procs.filter(aguardando).length;
+  const nCon = procs.filter(concluidoDe).length;
+  const nAnd = procs.length - nCon;
   const termo = q.trim().toLowerCase();
-  const visiveis = procs.filter((p) => {
-    if (filtro && grupoDe(p) !== filtro) return false;
-    if (plano && p.plano !== plano) return false;
-    if (termo && ![p.codigo, p.descricao, p.plano].join(" ").toLowerCase().includes(termo)) return false;
-    return true;
-  });
+  const prioridade = (p: PortalProcesso) => (aguardando(p) ? 0 : concluidoDe(p) ? 3 : p.status === "pausado" ? 2 : 1);
+  const visiveis = procs
+    .filter((p) => (filtro === "" ? !concluidoDe(p) : filtro === "andamento" ? !concluidoDe(p) : filtro === "aguardando" ? aguardando(p) : concluidoDe(p)))
+    .filter((p) => !termo || [p.codigo, p.descricao, p.plano].join(" ").toLowerCase().includes(termo))
+    .sort((a, b) => prioridade(a) - prioridade(b));
   const sel = procs.find((p) => p.id === aberto) ?? null;
-
-  const hoje = new Date();
-  const dow = hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
-
-  // distribuição pela etapa atual
-  const etapasNomes = procs[0]?.etapas ?? [];
-  const porEtapa = etapasNomes.map((e) => ({ nome: nomeCurto(e.nome), n: procs.filter((p) => !concluidoDe(p) && atualDe(p)?.ordem === e.ordem).length }));
-  const maxEtapa = Math.max(1, ...porEtapa.map((x) => x.n));
+  const escolher = (f: Filtro) => setFiltro(filtro === f ? "" : f);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="eyebrow">Acompanhamento</p>
-        <h1 className="text-xl font-semibold tracking-tight text-ink">{dados.cliente.nome}</h1>
-        <p className="mt-0.5 text-[13px] text-muted">Posição de {dow} · {procs.length} {procs.length === 1 ? "processo" : "processos"}</p>
+    <div className="min-h-screen bg-nv-bg text-nv-text">
+      {/* banner */}
+      <div className="relative isolate overflow-hidden">
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(1200px_420px_at_85%_-10%,rgba(242,140,40,.22),transparent_60%),radial-gradient(900px_400px_at_10%_0%,rgba(39,137,216,.28),transparent_65%)]" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-b from-transparent to-nv-bg" />
+        <div className="mx-auto max-w-[1180px] px-4 pt-4 sm:px-8">
+          <header className="nv-desce flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="flex items-center gap-3">
+              <Image src="/marca-rota4s-branco.png" alt="Rota 4S" width={862} height={160} priority className="h-8 w-auto" />
+              <span className="border-l border-nv-line pl-3 text-[11px] leading-tight text-nv-muted">Portal do cliente</span>
+            </div>
+            <span className="ml-auto hidden items-center gap-2 text-[13px] text-nv-muted md:flex"><CalendarDays size={16} /> {dataHoje}</span>
+            {modo === "cliente" && sair && (
+              <div className="ml-auto flex items-center gap-3 md:ml-0">
+                {nomeUsuario && <span className="hidden text-[13px] text-nv-muted lg:inline">{nomeUsuario}</span>}
+                <form action={sair}><button className="nv-press inline-flex h-10 items-center gap-1.5 rounded-lg border border-nv-line bg-nv-panel px-3.5 text-[13px] text-nv-text hover:bg-nv-hover"><LogOut size={14} /> Sair</button></form>
+              </div>
+            )}
+          </header>
+
+          {modo === "previa" && (
+            <div className="nv-desce mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-nv-line bg-nv-panel px-4 py-2.5 text-[13px]">
+              <span className="flex items-center gap-2"><Eye size={15} className="text-nv-blue" /> Pré-visualização: é assim que o cliente vê o portal.</span>
+              {voltarHref && <Link href={voltarHref} className="flex items-center gap-1.5 font-medium hover:text-nv-blue"><ArrowLeft size={14} /> Voltar ao cliente</Link>}
+            </div>
+          )}
+
+          <div className="pt-8 pb-24 sm:pt-10 sm:pb-28">
+            <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[.16em] text-nv-muted uppercase"><span aria-hidden className="nv-cresce-x h-0.5 w-6 bg-nv-orange" /> Acompanhamento do seu projeto</p>
+            <h1 className="nv-titulo mt-2 text-[26px] leading-[1.1] font-bold tracking-tight uppercase sm:text-[34px]">{dados?.cliente.nome ?? "Portal do cliente"}</h1>
+            <p className="nv-anim mt-2 text-[15px] text-nv-text/90" style={atraso(5)}>Da busca de fornecedores ao embarque, tudo em um só lugar.</p>
+          </div>
+        </div>
       </div>
 
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3" aria-label="Indicadores">
-        <Kpi label="Total de processos" valor={procs.length} sub="importações cadastradas" cor="#172033" ativo={filtro === ""} onClick={() => setFiltro("")} />
-        <Kpi label="Em andamento" valor={nAnd} sub="seguindo o fluxo" cor="#2f6b9a" ativo={filtro === "andamento"} onClick={() => setFiltro(filtro === "andamento" ? "" : "andamento")} />
-        <Kpi label="Aguardando você" valor={nAg} sub={nAg ? "precisamos do seu retorno" : "nada pendente"} cor="#d99a21" ativo={filtro === "aguardando"} onClick={() => setFiltro(filtro === "aguardando" ? "" : "aguardando")} />
-        <Kpi label="Concluídos" valor={nCon} sub="entregues" cor="#16a36a" ativo={filtro === "concluido"} onClick={() => setFiltro(filtro === "concluido" ? "" : "concluido")} />
-        <Kpi label="Tempo médio total" valor={fmtD(tempoMedio)} sub={tempos.length ? `média de ${tempos.length} processo${tempos.length > 1 ? "s" : ""}` : "sem processos concluídos"} cor="#123b63" />
-      </section>
-
-      <section className="grid gap-5 lg:grid-cols-2">
-        <div className="card px-[18px] py-4">
-          <h2 className="text-[15px] font-bold text-ink">Tempo médio por etapa</h2>
-          <p className="mt-1 mb-3 text-xs text-muted">Média de dias corridos das etapas já concluídas nas suas importações.</p>
-          <div className="grid gap-2">
-            {mediasArr.length ? mediasArr.map((m) => (
-              <div key={m.ordem} className="grid grid-cols-[minmax(110px,190px)_1fr_64px] items-center gap-2.5 text-[13px]">
-                <span className="truncate text-ink" title={m.nome}>{nomeCurto(m.nome)} <small className="text-muted">(n={m.n})</small></span>
-                <Barra pct={Math.max(2, (m.media / maxMedia) * 100)} cor="#2f6b9a" />
-                <span className="num text-right">{fmtD(m.media)}</span>
-              </div>
-            )) : <p className="text-[13px] text-muted">Ainda não há etapas concluídas para calcular.</p>}
+      <main className="relative z-10 mx-auto -mt-14 max-w-[1180px] space-y-5 px-4 pb-12 sm:px-8">
+        {!dados ? (
+          <div className={`${cartao} nv-anim p-10 text-center`}>
+            <p className="text-[15px] font-semibold">Acesso sem cliente vinculado</p>
+            <p className="mt-1 text-[13px] text-nv-muted">Fale com a equipe Rota 4S para liberar o seu acesso.</p>
           </div>
-        </div>
-        <div className="card px-[18px] py-4">
-          <h2 className="text-[15px] font-bold text-ink">Processos por etapa</h2>
-          <p className="mt-1 mb-3 text-xs text-muted">Em qual etapa está cada processo em andamento.</p>
-          <div className="grid gap-2">
-            {porEtapa.map((x) => (
-              <div key={x.nome} className="grid grid-cols-[minmax(110px,150px)_1fr_28px] items-center gap-2.5 text-[13px]">
-                <span className="truncate">{x.nome}</span>
-                <Barra pct={(x.n / maxEtapa) * 100} cor="#16a36a" />
-                <span className="num text-right">{x.n}</span>
+        ) : (
+          <>
+            <section className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Indicadores">
+              <Kpi i={0} label="Em andamento" valor={nAnd} sub="seguindo o fluxo" cor="#2789D8" ativo={filtro === "andamento"} onClick={() => escolher("andamento")} />
+              <Kpi i={1} label="Aguardando você" valor={nAg} sub={nAg ? "precisamos do seu retorno" : "nada pendente"} cor="#F28C28" ativo={filtro === "aguardando"} onClick={() => escolher("aguardando")} />
+              <Kpi i={2} label="Concluídos" valor={nCon} sub="processos entregues" cor="#18A879" ativo={filtro === "concluido"} onClick={() => escolher("concluido")} />
+            </section>
+
+            <section aria-label="Processos">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h2 className="mr-auto text-[15px] font-semibold">
+                  {filtro === "aguardando" ? "Aguardando você" : filtro === "concluido" ? "Concluídos" : "Em andamento"}
+                  <span className="num ml-2 text-nv-muted">{visiveis.length}</span>
+                </h2>
+                {procs.length > 6 && (
+                  <label className="relative w-full sm:w-72">
+                    <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-nv-muted" />
+                    <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar processo…" aria-label="Buscar processo"
+                      className="h-10 w-full rounded-lg border border-nv-line bg-nv-panel pr-3 pl-9 text-[13.5px] text-nv-text placeholder:text-nv-faint focus:border-nv-blue focus:outline-none" />
+                  </label>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {visiveis.length ? visiveis.map((p, i) => <Cartao key={p.id} p={p} i={i} ativo={aberto === p.id} onAbrir={() => setAberto(p.id)} />)
+                  : <p className={`${cartao} p-8 text-center text-[13px] text-nv-muted lg:col-span-2`}>{termo ? "Nenhum processo encontrado." : filtro === "concluido" ? "Nenhum processo concluído ainda." : filtro === "aguardando" ? "Nada pendente com você." : "Nenhum processo em andamento."}</p>}
+              </div>
+            </section>
+            <p className="text-center text-xs text-nv-faint">Dúvidas sobre o seu processo? Fale com o seu atendimento (CS) da Rota 4S.</p>
+          </>
+        )}
+      </main>
 
-      <section>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[240px] flex-1">
-            <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código ou descrição…" aria-label="Buscar"
-              className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-9 text-[13.5px]" />
-          </label>
-          {planos.length > 1 && (
-            <select value={plano} onChange={(e) => setPlano(e.target.value)} aria-label="Filtrar por plano" className="rounded-lg border border-line bg-surface px-3 py-2 text-[13.5px]">
-              <option value="">Todos os planos</option>
-              {planos.map((x) => <option key={x}>{x}</option>)}
-            </select>
-          )}
-          {filtro && <button onClick={() => setFiltro("")} className="chip bg-primary-soft text-primary">Filtro ativo ✕</button>}
-        </div>
-        <div className="overflow-hidden rounded-xl border border-line bg-surface">
-          <table className="hidden w-full border-collapse text-left md:table">
-            <thead>
-              <tr className="text-[11px] tracking-wider text-muted uppercase">
-                {["Processo", "Plano", "Aberto em", "Etapa atual", "Progresso", "Previsão / chegada"].map((h) => <th key={h} className="border-b border-line px-3 py-2.5 font-semibold">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {visiveis.length ? visiveis.map((p) => {
-                const pct = p.etapas.length ? (feitasDe(p) / p.etapas.length) * 100 : 0;
-                return (
-                  <tr key={p.id} tabIndex={0} onClick={() => setAberto(p.id)} onKeyDown={(e) => e.key === "Enter" && setAberto(p.id)}
-                    className="cursor-pointer border-b border-line last:border-0 hover:bg-primary-soft/40">
-                    <td className="max-w-[280px] px-3 py-2.5"><span className="num block text-[11px] text-primary-2">{p.codigo}</span><b className="line-clamp-2 text-[13.5px] font-semibold text-ink">{p.descricao || "Processo de importação"}</b></td>
-                    <td className="px-3 py-2.5 text-[13px]">{p.plano ?? "—"}</td>
-                    <td className="num px-3 py-2.5 text-[13px]">{dBR(p.aberto_em)}</td>
-                    <td className="px-3 py-2.5"><Pill p={p} /></td>
-                    <td className="min-w-[120px] px-3 py-2.5">
-                      <Barra pct={pct} cor="#16a36a" />
-                      <span className="num mt-1 block text-[11px] text-muted">{feitasDe(p)}/{p.etapas.length} etapas</span>
-                    </td>
-                    <td className="num px-3 py-2.5 text-[13px]">{concluidoDe(p) ? dBR(p.concluido_em) : p.previsao ? dataBR(p.previsao) : "—"}</td>
-                  </tr>
-                );
-              }) : <tr><td colSpan={6} className="p-10 text-center text-muted">Nenhum processo com esses filtros.</td></tr>}
-            </tbody>
-          </table>
-          <ul className="md:hidden">
-            {visiveis.length ? visiveis.map((p) => (
-              <li key={p.id} className="border-b border-line last:border-0">
-                <button onClick={() => setAberto(p.id)} className="grid w-full gap-2 p-4 text-left">
-                  <span className="num text-[11px] text-primary-2">{p.codigo}{p.plano ? ` · ${p.plano}` : ""}</span>
-                  <b className="text-[14px] font-semibold text-ink">{p.descricao || "Processo de importação"}</b>
-                  <Pill p={p} />
-                  <span className="num text-xs text-muted">{concluidoDe(p) ? `Chegou em ${dBR(p.concluido_em)}` : `Previsão: ${p.previsao ? dataBR(p.previsao) : "—"}`} · {feitasDe(p)}/{p.etapas.length} etapas</span>
-                </button>
-              </li>
-            )) : <li className="p-10 text-center text-muted">Nenhum processo com esses filtros.</li>}
-          </ul>
-        </div>
-        <p className="mt-2 text-xs text-muted">Clique em um processo para ver a linha do tempo, com as datas de cada etapa.</p>
-      </section>
-
-      {sel && <Detalhe p={sel} medias={medias} onClose={() => setAberto(null)} />}
+      {sel && <Painel p={sel} onClose={() => setAberto(null)} />}
     </div>
   );
 }
