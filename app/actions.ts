@@ -176,6 +176,25 @@ export async function editarProcesso(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
+const semLixeira = (msg: string) => (/function .*lixeira|schema cache|status_check/i.test(msg) ? "A lixeira ainda não foi ligada no banco (rodar a SQL 056)" : msg);
+
+export async function moverParaLixeira(fd: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("mover_para_lixeira", { p_processo_id: txt(fd, "processo_id") });
+  if (error) falhou(semLixeira(error.message));
+  revalidatePath("/", "layout");
+  redirect("/processos/lixeira");
+}
+
+export async function restaurarDaLixeira(fd: FormData) {
+  const supabase = await createClient();
+  const id = txt(fd, "processo_id");
+  const { error } = await supabase.rpc("restaurar_da_lixeira", { p_processo_id: id });
+  if (error) falhou(semLixeira(error.message));
+  revalidatePath("/", "layout");
+  redirect(`/processos/${id}`);
+}
+
 export async function cancelarProcesso(fd: FormData) {
   const supabase = await createClient();
   const id = txt(fd, "processo_id");
@@ -627,6 +646,8 @@ export async function excluirCliente(fd: FormData) {
   const id = txt(fd, "id");
   const { count } = await supabase.from("processos").select("id", { count: "exact", head: true }).eq("cliente_id", id);
   if (count) falhou("Este cliente tem processos e não pode ser excluído");
+  const { data: naLixeira } = await supabase.rpc("lixeira_processos").eq("cliente_id", id);
+  if (Array.isArray(naLixeira) && naLixeira.length) falhou("Este cliente tem processo na lixeira e não pode ser excluído");
   const { error } = await supabase.from("clientes").delete().eq("id", id);
   if (error) falhou(error.message);
   revalidatePath("/clientes");

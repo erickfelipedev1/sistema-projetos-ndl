@@ -106,7 +106,7 @@ export type Processo = {
   cliente_id: string;
   plano: string | null;
   descricao: string | null;
-  status: "ativo" | "pausado" | "concluido" | "cancelado";
+  status: "ativo" | "pausado" | "concluido" | "cancelado" | "excluido";
   created_at: string;
   concluido_em: string | null;
   certificacao: boolean;

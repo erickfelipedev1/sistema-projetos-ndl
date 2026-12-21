@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Columns3, List } from "lucide-react";
+import { Columns3, List, Trash2 } from "lucide-react";
 import { base, duracaoUteis } from "@/lib/dados";
 import type { EtapaAtual, Processo } from "@/lib/types";
 import { dataBR, GERENCIAMENTO_LABEL, MOTIVOS_ENCERRAMENTO, RESULTADO_LABEL } from "@/lib/format";
@@ -24,25 +24,26 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
   const view = sp.view ?? "kanban";
   const { supabase, user, etapas, perfis, mapaPerfis, feriados } = await base();
 
+  const q = (sp.q ?? "").trim().toLowerCase();
+  // busca do topo: procura também em concluídos, pausados e cancelados (termo limpo para o filtro do banco)
+  const termoBanco = q.replace(/[,()%*\\]/g, " ").trim();
+  const outrosP = termoBanco
+    ? supabase.from("processos").select("id,codigo,cliente,contato,plano,status,concluido_em,created_at")
+        .in("status", ["concluido", "pausado", "cancelado"])
+        .or(`cliente.ilike.%${termoBanco}%,contato.ilike.%${termoBanco}%,codigo.ilike.%${termoBanco}%`)
+        .order("created_at", { ascending: false }).limit(60).then((r) => r)
+    : Promise.resolve({ data: [] });
   const [{ data: atuaisData }, { count: nConc }, { count: nCanc }, { count: nPaus }] = await Promise.all([
     supabase.from("v_etapas_atuais").select("*").order("prazo_em", { ascending: true, nullsFirst: false }),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "concluido"),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "cancelado"),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "pausado"),
   ]);
-  const todos = (atuaisData ?? []) as EtapaAtual[];
-
-  const q = (sp.q ?? "").trim().toLowerCase();
-  // busca do topo: procura também em concluídos, pausados e cancelados (termo limpo para o filtro do banco)
-  const termoBanco = q.replace(/[,()%*\\]/g, " ").trim();
-  const { data: outrosData } = termoBanco
-    ? await supabase.from("processos").select("id,codigo,cliente,contato,plano,status,concluido_em,created_at")
-        .in("status", ["concluido", "pausado", "cancelado"])
-        .or(`cliente.ilike.%${termoBanco}%,contato.ilike.%${termoBanco}%,codigo.ilike.%${termoBanco}%`)
-        .order("created_at", { ascending: false }).limit(60)
-    : { data: [] };
+  const { data: outrosData } = await outrosP;
   const outros = (outrosData ?? []) as Pick<Processo, "id" | "codigo" | "cliente" | "contato" | "plano" | "status" | "concluido_em" | "created_at">[];
   const nBusca = (st: string) => outros.filter((o) => o.status === st && (!sp.plano || o.plano === sp.plano)).length;
+  const todos = (atuaisData ?? []) as EtapaAtual[];
+
   const filtrados = todos.filter((e) => {
     if (q && !`${e.cliente} ${e.contato ?? ""} ${e.codigo}`.toLowerCase().includes(q)) return false;
     if (sp.resp && !e.responsaveis.includes(sp.resp === "me" ? user.id : sp.resp)) return false;
@@ -101,7 +102,8 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
   );
 
   const header = (
-    <PageHeader titulo="Processos" subtitulo="Todos os processos por etapa, com prazo, responsável e próxima ação." />
+    <PageHeader titulo="Processos" subtitulo="Todos os processos por etapa, com prazo, responsável e próxima ação."
+      acoes={<Link href="/processos/lixeira" prefetch={false} className="btn-ghost h-8 text-xs"><Trash2 size={14} /> Lixeira</Link>} />
   );
 
   // ---------------- concluídos / cancelados ----------------

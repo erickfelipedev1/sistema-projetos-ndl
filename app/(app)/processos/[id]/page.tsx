@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { base, duracaoUteis } from "@/lib/dados";
 import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento, CotacaoNLG } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
@@ -31,7 +31,7 @@ import Anexos, { type GrupoAnexos } from "@/components/anexos/Anexos";
 import { podeEditarEtapa, podeMarcarItem, responsaveisDoItem } from "@/lib/permissoes";
 import { CircleStop, Lock, Pause, Play, RefreshCcw as Recotar } from "lucide-react";
 import {
-  alterarPrazo, alterarResponsaveis, salvarOrdem, avancarProcesso, cancelarProcesso, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
+  alterarPrazo, alterarResponsaveis, salvarOrdem, avancarProcesso, cancelarProcesso, moverParaLixeira, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +42,8 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const tab = tabParam === "anexos" ? "documentos" : tabParam === "emails" ? "checklist" : tabParam;   // Anexos virou Documentos; E-mails saiu
   const { supabase, user, perfis, todosPerfis, mapaPerfis, feriados, hoje } = await base();
 
+  // começa junto com o resto (antes esperava as outras consultas terminarem)
+  const cotacoesP = supabase.from("cotacoes_nlg").select("*").eq("processo_id", id).order("created_at", { ascending: false }).then((r) => r);
   const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
     supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem"),
@@ -134,7 +136,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
     nOrdemCliente = (ordensCli ?? []).length || 1;
   }
   const iniciaisFrete: Record<string, string> = { cnpj: p.cnpj ?? "", mercadoria: p.produtos ?? "", produto: p.produtos ?? "", cliente: p.cliente };
-  const { data: cotacoesData } = await supabase.from("cotacoes_nlg").select("*").eq("processo_id", id).order("created_at", { ascending: false });
+  const { data: cotacoesData } = await cotacoesP;
   const cotacoesPasta = ((cotacoesData ?? []) as CotacaoNLG[]).filter((c) => pasta.frete && c.tipo === pasta.frete);
   const comCotacao = new Set(((cotacoesData ?? []) as CotacaoNLG[]).map((c) => c.evento_id));
   const pedidosSemCotacao = comentarios.filter((e) => e.tipo === "solicitacao_frete" && !comCotacao.has(e.id)).map((e) => ({ id: e.id, created_at: e.created_at }));
@@ -318,6 +320,12 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 </form>
               </Modal>
             )}
+            <Modal rotulo={<><Trash2 size={14} /> Lixeira</>} titulo="Enviar para a lixeira" descricao="Use para testes e processos duplicados. Ele some das telas e do portal do cliente. Nada é apagado: dá para restaurar em Processos > Lixeira.">
+              <form action={moverParaLixeira}>
+                <input type="hidden" name="processo_id" value={p.id} />
+                <div className="flex justify-end"><SubmitButton className="btn bg-bad text-white hover:bg-bad-ink">Enviar para a lixeira</SubmitButton></div>
+              </form>
+            </Modal>
             <Menu>
               <Link href={tabHref("dados")} className="flex h-8 items-center gap-2 rounded px-2 text-[13px] hover:bg-sunken"><Pencil size={14} /> Editar dados</Link>
               {p.status === "cancelado" && podeProc && (

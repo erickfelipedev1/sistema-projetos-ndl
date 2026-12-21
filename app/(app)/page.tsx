@@ -26,8 +26,8 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     supabase.from("v_etapas_atuais").select("*"),
     supabase.from("processo_etapas").select("processo_id,ordem,status,tipo,prazo_dias_uteis,prazo_em,processos!inner(status)").eq("processos.status", "ativo"),
     supabase.from("processos").select("id,status,created_at,concluido_em"),
-    supabase.from("processo_etapas").select("etapa_id,iniciado_em,concluido_em,prazo_dias_uteis,prazo_em,tipo").eq("status", "concluida").gte("concluido_em", desde),
-    supabase.from("processo_eventos").select("id,tipo,texto,created_at,autor,processo_id,processos(cliente)").order("created_at", { ascending: false }).limit(9),
+    supabase.from("processo_etapas").select("etapa_id,iniciado_em,concluido_em,prazo_dias_uteis,prazo_em,tipo,processos!inner(id)").eq("status", "concluida").gte("concluido_em", desde),
+    supabase.from("processo_eventos").select("id,tipo,texto,created_at,autor,processo_id,processos!inner(cliente)").order("created_at", { ascending: false }).limit(9),
   ]);
 
   const atuais = (atuaisData ?? []) as EtapaAtual[];
