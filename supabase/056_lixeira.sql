@@ -22,7 +22,10 @@ create or replace function public.mover_para_lixeira(p_processo_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_status text; v_nome text;
 begin
-  if not public.is_equipe() then raise exception 'Sem permissão'; end if;
+  -- mesma regra de cancelar: etapa atual ou administrador (concluído, só administrador)
+  if not public.pode_editar_processo(p_processo_id) then
+    raise exception 'Sem permissão: só quem é da etapa atual ou um administrador pode usar a lixeira';
+  end if;
   select status into v_status from public.processos where id = p_processo_id for update;
   if v_status is null then raise exception 'Processo não encontrado'; end if;
   if v_status = 'excluido' then return; end if;
@@ -33,12 +36,15 @@ begin
    where id = p_processo_id;
   insert into public.processo_eventos (processo_id, tipo, texto)
   values (p_processo_id, 'lixeira', 'Enviado para a lixeira');
+  update public.notificacoes set lida_em = now() where processo_id = p_processo_id and lida_em is null;
 end $$;
 
 create or replace function public.restaurar_da_lixeira(p_processo_id uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not public.is_equipe() then raise exception 'Sem permissão'; end if;
+  if not public.pode_editar_processo(p_processo_id) then
+    raise exception 'Sem permissão: só quem é da etapa atual ou um administrador pode usar a lixeira';
+  end if;
   perform set_config('pc.rpc', 'on', true);
   update public.processos
      set status = coalesce(status_antes, 'ativo'), status_antes = null, excluido_em = null, excluido_por = null
@@ -95,6 +101,38 @@ begin
   end if;
   return new;
 end $$;
+
+-- aba aberta antes: não dá para avançar, voltar nem pausar um processo que está na lixeira
+create or replace function public.pc_exigir_processo(p_processo_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_area text;
+begin
+  if exists (select 1 from public.processos where id = p_processo_id and status = 'excluido') then
+    raise exception 'Este processo está na lixeira';
+  end if;
+  if not public.pode_editar_processo(p_processo_id) then
+    select area into v_area from public.processo_etapas where processo_id = p_processo_id and status = 'em_andamento' order by ordem limit 1;
+    perform public.pc_sem_permissao(v_area);
+  end if;
+  perform set_config('pc.rpc', 'on', true);
+end $$;
+revoke execute on function public.pc_exigir_processo(uuid) from public, anon, authenticated;
+
+create or replace function public.pausar_processo(p_processo_id uuid, p_pausar boolean, p_motivo text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.pode_editar_processo(p_processo_id) then
+    raise exception 'Sem permissão: só quem é da etapa atual ou um administrador pode pausar/retomar';
+  end if;
+  perform set_config('pc.rpc', 'on', true);
+  update public.processos set status = case when p_pausar then 'pausado' else 'ativo' end
+   where id = p_processo_id and status in ('ativo', 'pausado');
+  if not found then raise exception 'Este processo não está ativo nem pausado'; end if;
+  insert into public.processo_eventos (processo_id, tipo, texto)
+  values (p_processo_id, 'status', case when p_pausar then 'Processo pausado' else 'Processo retomado' end || coalesce(': ' || nullif(trim(p_motivo), ''), ''));
+  perform set_config('pc.rpc', 'off', true);
+end $$;
+grant execute on function public.pausar_processo(uuid, boolean, text) to authenticated;
 
 -- o portal do cliente não mostra o que está na lixeira
 create or replace function public.portal_processos(p_cliente_id uuid default null)

@@ -199,8 +199,9 @@ export async function cancelarProcesso(fd: FormData) {
   const supabase = await createClient();
   const id = txt(fd, "processo_id");
   const reativar = txt(fd, "reativar") === "1";
-  const { error } = await supabase.from("processos").update({ status: reativar ? "ativo" : "cancelado" }).eq("id", id);
+  const { data: alterados, error } = await supabase.from("processos").update({ status: reativar ? "ativo" : "cancelado" }).eq("id", id).select("id");
   if (error) falhou(error.message);
+  if (!alterados?.length) falhou("Este processo não está mais disponível (pode ter ido para a lixeira)");
   await registrar(id, "status", reativar ? "Processo reativado" : `Processo cancelado${txt(fd, "motivo") ? `: ${txt(fd, "motivo")}` : ""}`);
   revalidatePath("/", "layout");
 }

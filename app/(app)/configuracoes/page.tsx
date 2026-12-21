@@ -453,7 +453,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
           )}
 
           {sec === "historico" && (async () => {
-            const { data } = await supabase.from("processo_eventos").select("id,tipo,texto,created_at,autor,processo_id,processos(cliente)").order("created_at", { ascending: false }).limit(60);
+            const { data } = await supabase.from("processo_eventos").select("id,tipo,texto,created_at,autor,processo_id,processos!inner(cliente)").order("created_at", { ascending: false }).limit(60);
             const itens = (data ?? []).map((a: any) => ({ id: a.id, tipo: a.tipo, texto: a.texto, created_at: a.created_at, autor: a.autor ? mapaPerfis.get(a.autor)?.nome ?? null : null, processo_id: a.processo_id, processo: a.processos?.cliente ?? null }));
             return (
               <Secao titulo="Histórico do sistema" descricao={`Últimas ${itens.length} atividades em todos os processos · atualizado ${relativo(new Date().toISOString())}`}>

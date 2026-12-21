@@ -320,12 +320,14 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                 </form>
               </Modal>
             )}
-            <Modal rotulo={<><Trash2 size={14} /> Lixeira</>} titulo="Enviar para a lixeira" descricao="Use para testes e processos duplicados. Ele some das telas e do portal do cliente. Nada é apagado: dá para restaurar em Processos > Lixeira.">
-              <form action={moverParaLixeira}>
-                <input type="hidden" name="processo_id" value={p.id} />
-                <div className="flex justify-end"><SubmitButton className="btn bg-bad text-white hover:bg-bad-ink">Enviar para a lixeira</SubmitButton></div>
-              </form>
-            </Modal>
+            {podeProc && (
+              <Modal rotulo={<><Trash2 size={14} /> Lixeira</>} titulo="Enviar para a lixeira" descricao="Use para testes e processos duplicados. Ele some das telas e do portal do cliente. Nada é apagado: dá para restaurar em Processos > Lixeira.">
+                <form action={moverParaLixeira}>
+                  <input type="hidden" name="processo_id" value={p.id} />
+                  <div className="flex justify-end"><SubmitButton className="btn bg-bad text-white hover:bg-bad-ink">Enviar para a lixeira</SubmitButton></div>
+                </form>
+              </Modal>
+            )}
             <Menu>
               <Link href={tabHref("dados")} className="flex h-8 items-center gap-2 rounded px-2 text-[13px] hover:bg-sunken"><Pencil size={14} /> Editar dados</Link>
               {p.status === "cancelado" && podeProc && (
