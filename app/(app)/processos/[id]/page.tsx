@@ -44,17 +44,24 @@ export default async function DetalheProcesso({ params, searchParams }: { params
 
   // começa junto com o resto (antes esperava as outras consultas terminarem)
   const cotacoesP = supabase.from("cotacoes_nlg").select("*").eq("processo_id", id).order("created_at", { ascending: false }).then((r) => r);
+  // o checklist é buscado pelas etapas do processo (antes o banco varria o checklist de todos os processos)
+  const etapasP = supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem").then((r) => r);
+  const checklistP = etapasP.then((r) => supabase.from("processo_checklist").select("*")
+    .in("processo_etapa_id", ((r.data ?? []) as { id: string }[]).map((e) => e.id)).order("ordem"));
   const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
-    supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem"),
+    etapasP,
     supabase.from("processo_eventos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
-    supabase.from("processo_checklist").select("*, processo_etapas!inner(processo_id)").eq("processo_etapas.processo_id", id).order("ordem"),
+    checklistP,
     supabase.from("anexos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
     supabase.from("clientes").select("id,nome").order("nome"),
     supabase.from("checklist_modelo").select("id,responsaveis,responsaveis_label"),
     supabase.from("processo_segmentos").select("*").eq("processo_id", id).order("ordem"),
     supabase.from("processo_fornecedores").select("*").eq("processo_id", id).order("created_at"),
-    supabase.from("fornecedores").select("id,nome,produto").order("nome").limit(2000),
+    // o catálogo (milhares de linhas) só é usado na aba Fornecedores
+    tabParam === "fornecedores"
+      ? supabase.from("fornecedores").select("id,nome,produto").order("nome").limit(2000)
+      : Promise.resolve({ data: [] }),
     supabase.from("processos").select("clientes(cliente_radar(*))").eq("id", id).maybeSingle(),
     supabase.from("processo_ordem").select("*").eq("processo_id", id).maybeSingle(),   // RLS: só quem tem acesso ao Handover
   ]);
