@@ -762,6 +762,13 @@ export default async function DetalheProcesso({ params, searchParams }: { params
 
         {/* lateral */}
         <aside className="space-y-4">
+          {/* arquivos enviados na criação: sempre à vista (a aba Segmentos some no Handover) */}
+          <Anexos autores={nomes} grupos={[{
+            chave: "solicitacao-lateral", titulo: "Arquivos da solicitação", destaque: anexosSolicitacao.length > 0,
+            sub: "Enviados na criação do processo ou anexados aqui.",
+            vazio: "Nenhum arquivo. Arraste aqui ou clique em Anexar.",
+            anexos: anexosSolicitacao, destino: { processo_id: p.id, categoria: "solicitacao" },
+          }]} />
           <section className="card">
             <div className="card-header"><h2 className="card-title">Informações do processo</h2></div>
             <dl className="divide-y divide-line text-[13px]">

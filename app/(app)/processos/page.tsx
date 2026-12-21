@@ -33,6 +33,16 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
   const todos = (atuaisData ?? []) as EtapaAtual[];
 
   const q = (sp.q ?? "").trim().toLowerCase();
+  // busca do topo: procura também em concluídos, pausados e cancelados (termo limpo para o filtro do banco)
+  const termoBanco = q.replace(/[,()%*\\]/g, " ").trim();
+  const { data: outrosData } = termoBanco
+    ? await supabase.from("processos").select("id,codigo,cliente,contato,plano,status,concluido_em,created_at")
+        .in("status", ["concluido", "pausado", "cancelado"])
+        .or(`cliente.ilike.%${termoBanco}%,contato.ilike.%${termoBanco}%,codigo.ilike.%${termoBanco}%`)
+        .order("created_at", { ascending: false }).limit(60)
+    : { data: [] };
+  const outros = (outrosData ?? []) as Pick<Processo, "id" | "codigo" | "cliente" | "contato" | "plano" | "status" | "concluido_em" | "created_at">[];
+  const nBusca = (st: string) => outros.filter((o) => o.status === st && (!sp.plano || o.plano === sp.plano)).length;
   const filtrados = todos.filter((e) => {
     if (q && !`${e.cliente} ${e.contato ?? ""} ${e.codigo}`.toLowerCase().includes(q)) return false;
     if (sp.resp && !e.responsaveis.includes(sp.resp === "me" ? user.id : sp.resp)) return false;
@@ -83,10 +93,10 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
 
   const abas = (
     <Tabs ativo={visao} itens={[
-      { chave: "ativos", rotulo: "Ativos", href: `/processos?visao=ativos${plano ? `&plano=${plano}` : ""}`, contagem: plano ? todos.filter((e) => e.plano === plano).length : todos.length },
-      { chave: "concluido", rotulo: "Concluídos", href: `/processos?visao=concluido${plano ? `&plano=${plano}` : ""}`, contagem: nConc ?? 0 },
-      { chave: "pausado", rotulo: "Pausados", href: `/processos?visao=pausado${plano ? `&plano=${plano}` : ""}`, contagem: nPaus ?? 0 },
-      { chave: "cancelado", rotulo: "Cancelados", href: `/processos?visao=cancelado${plano ? `&plano=${plano}` : ""}`, contagem: nCanc ?? 0 },
+      { chave: "ativos", rotulo: "Ativos", href: `/processos?visao=ativos${plano ? `&plano=${plano}` : ""}`, contagem: q ? filtrados.filter((e) => !plano || e.plano === plano).length : plano ? todos.filter((e) => e.plano === plano).length : todos.length },
+      { chave: "concluido", rotulo: "Concluídos", href: `/processos?visao=concluido${plano ? `&plano=${plano}` : ""}`, contagem: q ? nBusca("concluido") : nConc ?? 0 },
+      { chave: "pausado", rotulo: "Pausados", href: `/processos?visao=pausado${plano ? `&plano=${plano}` : ""}`, contagem: q ? nBusca("pausado") : nPaus ?? 0 },
+      { chave: "cancelado", rotulo: "Cancelados", href: `/processos?visao=cancelado${plano ? `&plano=${plano}` : ""}`, contagem: q ? nBusca("cancelado") : nCanc ?? 0 },
     ]} />
   );
 
@@ -197,6 +207,28 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
           ]} />
         </div>
       </div>
+
+      {q && outros.length > 0 && (
+        <section className="card mb-4 px-4 py-3" aria-label="Encontrados em outras abas">
+          <p className="mb-2 text-[13px] font-medium text-ink">
+            Também encontrados em outras abas <span className="num font-normal text-muted">{outros.length}</span>
+          </p>
+          <ul className="divide-y divide-line">
+            {outros.map((o) => (
+              <li key={o.id}>
+                <Link prefetch={false} href={`/processos/${o.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 text-[13px] hover:text-primary-2">
+                  <span className="num font-medium text-primary-2">{o.codigo}</span>
+                  <span className="text-ink">{o.cliente}</span>
+                  {o.contato && <span className="text-xs text-muted">{o.contato}</span>}
+                  <span className={`chip ml-auto ${o.status === "concluido" ? "bg-ok-soft text-ok-ink" : o.status === "pausado" ? "bg-warn-soft text-warn-ink" : "bg-sunken text-muted"}`}>
+                    {o.status === "concluido" ? `Concluído${o.concluido_em ? ` em ${dataBR(o.concluido_em.slice(0, 10))}` : ""}` : o.status === "pausado" ? "Pausado" : "Cancelado"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {view === "lista" ? (
         <div className="card overflow-hidden">

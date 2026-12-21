@@ -50,10 +50,12 @@ export async function enviarArquivosProcesso(processoId: string, arquivos: File[
         await supabase.storage.from("anexos").remove([caminho]);
         throw new Error(error.message);
       }
-      if (eventoId == null) await registrarAnexo(processoId, f.name);
-    } catch {
-      falhas.push(f.name);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      falhas.push(`${f.name} (${/bucket not found/i.test(msg) ? "armazenamento não configurado" : /exceeded|too large|maximum/i.test(msg) ? "arquivo grande demais" : /row-level security|permission|not allowed/i.test(msg) ? "sem permissão para anexar" : msg})`);
+      continue;
     }
+    if (eventoId == null) await registrarAnexo(processoId, f.name).catch(() => null);
   }
   return falhas;
 }

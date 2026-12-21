@@ -90,7 +90,7 @@ export default function NovoProcessoWizard({ etapas, itens, feriados, hoje, clie
     if (falhas.length) {
       setCriadoId(r.id);
       setCriando(false);
-      return setErro(`Processo criado, mas não foi possível enviar: ${falhas.join(", ")}. Abra o processo e anexe na aba Segmentos.`);
+      return setErro(`Processo criado, mas não foi possível enviar: ${falhas.join(", ")}. Abra o processo e anexe em "Arquivos da solicitação", na lateral.`);
     }
     router.push(`/processos/${r.id}`);
   }
