@@ -207,7 +207,8 @@ const pastaDe = (d: PortalDocumento) => (d.etapa ? nomeCurto(d.etapa) : "Outros 
 
 /** documentos em pastas, uma por etapa (como um Drive) */
 function Pastas({ p }: { p: PortalProcesso }) {
-  const docs = useMemo(() => p.documentos ?? [], [p]);
+  // as versões da estimativa de custo têm bloco próprio (Estimativas), não repetem nas pastas
+  const docs = useMemo(() => (p.documentos ?? []).filter((d) => d.estimativa_versao == null), [p]);
   const pastas = useMemo(() => {
     const m = new Map<string, { nome: string; ordem: number; docs: PortalDocumento[] }>();
     for (const d of docs) {
@@ -252,6 +253,55 @@ function Pastas({ p }: { p: PortalProcesso }) {
   );
 }
 
+/** histórico das estimativas de custo: todas as versões enviadas, da mais recente para a mais antiga */
+function Estimativas({ p }: { p: PortalProcesso }) {
+  const versoes = useMemo(() => (p.documentos ?? []).filter((d) => d.estimativa_versao != null).sort((a, b) => (b.estimativa_versao ?? 0) - (a.estimativa_versao ?? 0)), [p]);
+  if (!versoes.length) return null;
+  return (
+    <section className={`${cartao} nv-anim min-w-0 p-5`} style={atraso(3)}>
+      <h3 className="mb-4 flex items-center justify-between text-[11px] font-semibold tracking-[.14em] text-nv-muted uppercase">
+        Estimativas de custo <span className="num font-normal tracking-normal normal-case">{versoes.length} {versoes.length === 1 ? "versão" : "versões"}</span>
+      </h3>
+      <ul className="divide-y divide-nv-line">
+        {versoes.map((d, i) => (
+          <li key={d.id} className="flex items-start gap-3 py-3">
+            <span className={`num mt-0.5 grid h-7 min-w-9 place-items-center rounded-md px-1.5 text-xs font-semibold ${i === 0 ? "bg-nv-orange/20 text-nv-orange" : "bg-nv-hover text-nv-muted"}`}>v{d.estimativa_versao}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-nv-text">
+                <span className="num">{dBR(d.em)}</span>
+                {d.estimativa_valor != null && <span className="num ml-2 font-semibold">{d.estimativa_valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
+                {i === 0 && <span className="ml-2 rounded bg-nv-orange/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-nv-orange">mais recente</span>}
+              </p>
+              {d.estimativa_obs && <p className="mt-0.5 text-[12.5px] text-nv-muted">{d.estimativa_obs}</p>}
+            </div>
+            <BaixarEstimativa d={d} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function BaixarEstimativa({ d }: { d: PortalDocumento }) {
+  const [carregando, setCarregando] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  return (
+    <span className="flex flex-col items-end">
+      <button type="button" disabled={carregando} aria-label={`Baixar estimativa v${d.estimativa_versao}`}
+        className="nv-press inline-flex h-8 items-center gap-1.5 rounded-md border border-nv-line bg-nv-panel px-2.5 text-xs text-nv-text hover:bg-nv-hover disabled:opacity-60"
+        onClick={async () => {
+          setCarregando(true); setFalhou(false);
+          const url = await linkDocumentoPortal(d.id).catch(() => null);
+          setCarregando(false);
+          if (url) window.location.href = url; else setFalhou(true);
+        }}>
+        {carregando ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} <span className="hidden sm:inline">Baixar PDF</span>
+      </button>
+      {falhou && <span className="mt-1 text-[11px] text-nv-faint">não foi possível baixar, tente de novo</span>}
+    </span>
+  );
+}
+
 /** histórico com data e hora, do mais recente para o mais antigo */
 function Historico({ p }: { p: PortalProcesso }) {
   const [tudo, setTudo] = useState(false);
@@ -261,7 +311,7 @@ function Historico({ p }: { p: PortalProcesso }) {
       if (e.iniciado_em) ev.push({ ts: e.iniciado_em, texto: `${nomeCurto(e.nome)} iniciada`, sub: SOBRE[e.nome], tipo: "etapa" });
       if (e.concluido_em) ev.push({ ts: e.concluido_em, texto: `${nomeCurto(e.nome)} concluída`, tipo: "fim" });
     }
-    for (const d of p.documentos ?? []) ev.push({ ts: d.em, texto: "Documento entregue", sub: `${pastaDe(d)} · ${d.nome}`, tipo: "doc" });
+    for (const d of p.documentos ?? []) ev.push(d.estimativa_versao != null ? { ts: d.em, texto: `Estimativa de custo v${d.estimativa_versao} enviada`, sub: d.nome, tipo: "doc" } : { ts: d.em, texto: "Documento entregue", sub: `${pastaDe(d)} · ${d.nome}`, tipo: "doc" });
     if (concluidoDe(p) && p.concluido_em) ev.push({ ts: p.concluido_em, texto: "Processo concluído", tipo: "fim" });
     return ev.sort((a, b) => b.ts.localeCompare(a.ts));
   }, [p]);
@@ -346,6 +396,8 @@ function Rastreio({ p, onVoltar }: { p: PortalProcesso; onVoltar: () => void }) 
         ) : null}
       </section>
 
+      <Estimativas p={p} />
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <section className={`${cartao} nv-anim min-w-0 p-5`} style={atraso(3)}>
           <h3 className="mb-4 text-[11px] font-semibold tracking-[.14em] text-nv-muted uppercase">Histórico</h3>
@@ -353,7 +405,7 @@ function Rastreio({ p, onVoltar }: { p: PortalProcesso; onVoltar: () => void }) 
         </section>
         <section className={`${cartao} nv-anim min-w-0 p-5`} style={atraso(4)}>
           <h3 className="mb-4 flex items-center justify-between text-[11px] font-semibold tracking-[.14em] text-nv-muted uppercase">
-            Documentos <span className="num font-normal tracking-normal normal-case">{p.documentos?.length ?? 0} em PDF</span>
+            Documentos <span className="num font-normal tracking-normal normal-case">{(p.documentos ?? []).filter((d) => d.estimativa_versao == null).length} em PDF</span>
           </h3>
           <Pastas p={p} />
         </section>

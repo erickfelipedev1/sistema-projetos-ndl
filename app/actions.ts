@@ -648,6 +648,39 @@ export async function registrarAnexo(processoId: string, nome: string, noPortal 
   revalidatePath(`/processos/${processoId}`);
 }
 
+// ---------------------------------------------------------------------
+// Histórico de estimativas de custo (supabase/060): cada envio ao cliente é uma versão
+// ---------------------------------------------------------------------
+/** "1.234,56", "12.500" ou "1234.56" → número; vazio → null; inválido → NaN */
+function valorBR(s: string): number | null {
+  const t = s.replace(/[R$\s]/g, "");
+  if (!t) return null;
+  // ponto seguido de exatamente 3 dígitos é milhar ("12.500" = 12500), a menos que haja vírgula decimal
+  const normal = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "") : t;
+  const n = Number(normal);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+
+/** o PDF já subiu (categoria "estimativa", ainda escondido); aqui nasce a versão e o PDF vai ao portal, numa transação só */
+export async function registrarEstimativa(processoId: string, anexoId: string, valorTexto: string, observacao: string): Promise<{ ok: boolean; erro?: string; versao?: number }> {
+  const supabase = await createClient();
+  const valor = valorBR(valorTexto ?? "");
+  if (valor !== null && Number.isNaN(valor)) return { ok: false, erro: "Valor inválido. Use só números, por exemplo 12.500,00." };
+  const { data, error } = await supabase.rpc("registrar_estimativa", { p_processo_id: processoId, p_anexo: anexoId, p_valor: valor, p_obs: (observacao ?? "").slice(0, 300) });
+  if (error) return { ok: false, erro: error.message };
+  revalidatePath(`/processos/${processoId}`);
+  return { ok: true, versao: Number(data) };
+}
+
+/** tira a versão do histórico e o PDF do portal (o arquivo continua no processo, só deixa de ser visível ao cliente) */
+export async function excluirEstimativa(fd: FormData) {
+  const supabase = await createClient();
+  const { data: e } = await supabase.from("processo_estimativas").select("processo_id").eq("id", txt(fd, "id")).maybeSingle();
+  const { error } = await supabase.rpc("remover_estimativa", { p_id: Number(txt(fd, "id")) });
+  if (error) falhou(error.message);
+  if (e?.processo_id) revalidatePath(`/processos/${e.processo_id}`);
+}
+
 export async function excluirCliente(fd: FormData) {
   const supabase = await createClient();
   const id = txt(fd, "id");

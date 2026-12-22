@@ -28,6 +28,7 @@ import Checklist from "@/components/Checklist";
 import CobrancaForm from "@/components/processos/CobrancaForm";
 import { Hourglass } from "lucide-react";
 import Anexos, { type GrupoAnexos } from "@/components/anexos/Anexos";
+import EstimativasCusto from "@/components/processos/EstimativasCusto";
 import { podeEditarEtapa, podeMarcarItem, responsaveisDoItem } from "@/lib/permissoes";
 import { CircleStop, Lock, Pause, Play, RefreshCcw as Recotar } from "lucide-react";
 import {
@@ -48,7 +49,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const etapasP = supabase.from("processo_etapas").select("*").eq("processo_id", id).order("ordem").then((r) => r);
   const checklistP = etapasP.then((r) => supabase.from("processo_checklist").select("*")
     .in("processo_etapa_id", ((r.data ?? []) as { id: string }[]).map((e) => e.id)).order("ordem"));
-  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }] = await Promise.all([
+  const [{ data: proc }, { data: etapasData }, { data: eventosData }, { data: checkData }, { data: anexosData }, { data: clientesData }, { data: modelosResp }, { data: segmentosData }, { data: fornecedoresData }, { data: catalogoData }, { data: radarData }, { data: ordemData }, { data: estimativasData }] = await Promise.all([
     supabase.from("processos").select("*").eq("id", id).maybeSingle(),
     etapasP,
     supabase.from("processo_eventos").select("*").eq("processo_id", id).order("created_at", { ascending: false }),
@@ -64,6 +65,10 @@ export default async function DetalheProcesso({ params, searchParams }: { params
       : Promise.resolve({ data: [] }),
     supabase.from("processos").select("clientes(cliente_radar(*))").eq("id", id).maybeSingle(),
     supabase.from("processo_ordem").select("*").eq("processo_id", id).maybeSingle(),   // RLS: só quem tem acesso ao Handover
+    // histórico de estimativas de custo (supabase/060): só a aba Portal do cliente usa
+    tabParam === "portal"
+      ? supabase.from("processo_estimativas").select("id,versao,valor,observacao,created_at,anexo_id,criado_por,anexos(nome,tamanho)").eq("processo_id", id).is("removida_em", null).order("versao", { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
   const segmentos = (segmentosData ?? []) as Segmento[];
   const respItens: Record<number, string> = Object.fromEntries(((modelosResp ?? []) as { id: number; responsaveis: string[]; responsaveis_label: string | null }[])
@@ -148,7 +153,8 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   const comCotacao = new Set(((cotacoesData ?? []) as CotacaoNLG[]).map((c) => c.evento_id));
   const pedidosSemCotacao = comentarios.filter((e) => e.tipo === "solicitacao_frete" && !comCotacao.has(e.id)).map((e) => ({ id: e.id, created_at: e.created_at }));
   const pastaHref = (chave: string | null) => `/processos/${id}?tab=comentarios${chave ? `&pasta=${chave}` : ""}`;
-  const anexos = (anexosData ?? []) as Anexo[];
+  // o PDF da estimativa é gerido pelo histórico de versões (aba Portal do cliente), não pelos grupos de arquivos
+  const anexos = ((anexosData ?? []) as Anexo[]).filter((a) => a.categoria !== "estimativa");
   // anexos enviados junto com comentários: links assinados (bucket privado) só quando a aba está aberta
   const urlsAnexos = new Map<string, string>();
   if (tab === "comentarios") {
@@ -644,6 +650,13 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                     Documentos que o cliente vê e baixa no portal, em pastas por etapa. Escolha a pasta, clique em Anexar (ou arraste o arquivo) — só PDF.
                     Para conferir, use <Link href={`/clientes/${p.cliente_id}/portal`} className="font-medium text-primary-2 hover:underline">Ver como o cliente</Link>.
                   </p>
+                  <EstimativasCusto processoId={p.id} etapaId={etapas.find((e) => e.nome === "Simulação")?.id ?? null} podeEditar={podeProc}
+                    versoes={((estimativasData ?? []) as unknown as { id: number; versao: number; valor: number | null; observacao: string | null; created_at: string; anexo_id: string | null; criado_por: string | null;
+                      anexos: { nome: string; tamanho: number | null } | { nome: string; tamanho: number | null }[] | null }[]).map((v) => {
+                      const arq = Array.isArray(v.anexos) ? v.anexos[0] : v.anexos;
+                      return { id: v.id, versao: v.versao, valor: v.valor, observacao: v.observacao, created_at: v.created_at, anexo_id: v.anexo_id,
+                        arquivo: arq?.nome ?? null, tamanho: arq?.tamanho ?? null, autor: v.criado_por ? nomes[v.criado_por] ?? null : null };
+                    })} />
                   <Anexos grupos={gruposAnexos.filter((g) => g.chave === "portal")} autores={nomes} />
                 </div>
               )}
