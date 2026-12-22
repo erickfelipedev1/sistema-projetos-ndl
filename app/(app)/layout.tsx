@@ -13,16 +13,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { data: { session } } = await supabase.auth.getSession();
   const user = session?.user;
   if (!user) redirect("/login");
-  const [{ data: perfil }, { count: ativos }, { data: etapasAtuais }, { data: conversas }, { count: demandas }] = await Promise.all([
-    supabase.from("profiles").select("nome,cargo,trocar_senha,tipo,admin,acesso_handover,lider").eq("id", user.id).maybeSingle(),
+  const [{ data: perfil }, { count: ativos }, { data: etapasAtuais }] = await Promise.all([
+    supabase.from("profiles").select("nome,cargo,trocar_senha,tipo,admin,acesso_handover").eq("id", user.id).maybeSingle(),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "ativo"),
-    // uma leitura só da view (ela é pesada): serve às contagens "minhas" e "sourcing"
+    // uma leitura só da view (ela é pesada): serve à contagem de "Distribuição"
     supabase.from("v_etapas_atuais").select("nome,responsaveis,atrasada"),
-    supabase.rpc("chat_conversas"),
-    supabase.from("mensagens").select("id", { count: "exact", head: true }).eq("demanda_para", user.id).eq("demanda_status", "aberta"),
   ]);
   const atuais = (etapasAtuais ?? []) as { nome: string; responsaveis: string[]; atrasada: boolean }[];
-  const minhas = atuais.filter((e) => e.responsaveis.includes(user.id));
   const aguardandoSourcing = atuais.filter((e) => e.nome === "Distribuição" || (e.nome === "Sourcing" && e.responsaveis.length !== 1)).length;
   if (perfil?.trocar_senha) redirect("/trocar-senha");
   if (perfil?.tipo === "cliente") redirect("/portal");
@@ -37,7 +34,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
     );
   }
-  const naoLidas = ((conversas ?? []) as { nao_lidas: number }[]).reduce((s, c) => s + (c.nao_lidas ?? 0), 0);
 
   return (
     <div className="flex min-h-screen">
@@ -45,8 +41,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Sidebar
           nome={nomeExibicao(perfil?.nome ?? user?.email)}
           cargo={perfil?.cargo ?? null}
-          contagens={{ ativos: ativos ?? 0, minhas: minhas.length, atrasadasMinhas: minhas.filter((m) => m.atrasada).length, chat: naoLidas, demandas: demandas ?? 0, sourcing: aguardandoSourcing }}
-          acessos={{ ordens: !!(perfil?.admin || perfil?.acesso_handover), lideranca: !!perfil?.lider }}
+          contagens={{ ativos: ativos ?? 0, sourcing: aguardandoSourcing }}
+          acessos={{ ordens: !!(perfil?.admin || perfil?.acesso_handover) }}
           sair={sair}
         />
       </Suspense>

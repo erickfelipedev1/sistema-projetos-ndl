@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BarChart3, BookOpen, CalendarDays, Receipt, Building2, ChevronDown, LayoutDashboard, ListChecks, Mail, MessagesSquare, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
+import { Receipt, Building2, ChevronDown, LayoutDashboard, Route, Settings, Truck, Workflow, LogOut } from "lucide-react";
 import Avatar from "@/components/ui/Avatar";
 import Image from "next/image";
 
-type Contagens = { ativos: number; minhas: number; atrasadasMinhas: number; chat: number; demandas: number; sourcing: number };
+type Contagens = { ativos: number; sourcing: number };
 
-export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nome: string; cargo: string | null; contagens: Contagens; acessos?: { ordens?: boolean; lideranca?: boolean }; sair: () => void }) {
+export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nome: string; cargo: string | null; contagens: Contagens; acessos?: { ordens?: boolean }; sair: () => void }) {
   const path = usePathname();
   const sp = useSearchParams();
   const visao = sp.get("visao") ?? "ativos";
@@ -41,6 +41,7 @@ export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nom
         <Image src="/marca-route-branco.svg" alt="Route" width={1770} height={545} unoptimized priority className="hidden h-10 w-auto lg:block" />
       </Link>
 
+      {/* menu enxuto (pedido da 4S): Minhas tarefas, Calendário, Liderança, Chat, Manual e E-mails saíram daqui; as páginas continuam existindo pelo endereço */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-3" aria-label="Principal">
         <Item href="/" icone={LayoutDashboard} rotulo="Painel" ativo={path === "/"} />
         <Item href="/processos" icone={Workflow} rotulo="Processos" ativo={emProcessos && !path.startsWith("/processos/novo") && path === "/processos"}
@@ -57,25 +58,9 @@ export default function Sidebar({ nome, cargo, contagens, acessos, sair }: { nom
           extra={contagens.sourcing > 0 ? (
             <span title="Projetos aguardando distribuição" className="num hidden rounded bg-warn px-1.5 text-[11px] font-semibold text-white lg:inline">{contagens.sourcing}</span>
           ) : null} />
-        <Item href="/minhas" icone={ListChecks} rotulo="Minhas tarefas" ativo={path.startsWith("/minhas")}
-          extra={contagens.minhas > 0 ? (
-            <span className={`num hidden rounded px-1.5 text-[11px] font-semibold lg:inline ${contagens.atrasadasMinhas > 0 ? "bg-bad text-white" : "bg-white/15 text-white"}`}>{contagens.minhas}</span>
-          ) : null} />
-        <Item href="/calendario" icone={CalendarDays} rotulo="Calendário" ativo={path.startsWith("/calendario")} />
         {acessos?.ordens &&<Item href="/ordens" icone={Receipt} rotulo="Ordens" ativo={path.startsWith("/ordens")} />}
-        {acessos?.lideranca && <Item href="/lideranca" icone={BarChart3} rotulo="Liderança" ativo={path.startsWith("/lideranca")} />}
         <Item href="/clientes" icone={Building2} rotulo="Clientes" ativo={path.startsWith("/clientes")} />
         <Item href="/fornecedores" icone={Truck} rotulo="Fornecedores" ativo={path.startsWith("/fornecedores")} />
-        <Item href="/chat" icone={MessagesSquare} rotulo="Chat e demandas" ativo={path.startsWith("/chat")}
-          extra={contagens.chat + contagens.demandas > 0 ? (
-            <span className="flex items-center gap-1">
-              {contagens.demandas > 0 && <span title="Demandas abertas para você" className="num hidden rounded bg-warn px-1.5 text-[11px] font-semibold text-white lg:inline">{contagens.demandas}</span>}
-              {contagens.chat > 0 && <span title="Mensagens não lidas" className="num rounded bg-primary-2 px-1.5 text-[11px] font-semibold text-white">{contagens.chat}</span>}
-            </span>
-          ) : null} />
-        <div className="my-2 border-t border-white/10" />
-        <Item href="/manual" icone={BookOpen} rotulo="Manual" ativo={path.startsWith("/manual")} />
-        <Item href="/emails" icone={Mail} rotulo="E-mails" ativo={path.startsWith("/emails")} />
         <Item href="/configuracoes" icone={Settings} rotulo="Configurações" ativo={path.startsWith("/configuracoes")} />
       </nav>
 
