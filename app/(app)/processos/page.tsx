@@ -33,12 +33,14 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
         .or(`cliente.ilike.%${termoBanco}%,contato.ilike.%${termoBanco}%,codigo.ilike.%${termoBanco}%`)
         .order("created_at", { ascending: false }).limit(60).then((r) => r)
     : Promise.resolve({ data: [] });
-  const [{ data: atuaisData }, { count: nConc }, { count: nCanc }, { count: nPaus }] = await Promise.all([
+  const [{ data: atuaisData }, { count: nConc }, { count: nCanc }, { count: nPaus }, { data: donosData }] = await Promise.all([
     supabase.from("v_etapas_atuais").select("*").order("prazo_em", { ascending: true, nullsFirst: false }),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "concluido"),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "cancelado"),
     supabase.from("processos").select("id", { count: "exact", head: true }).eq("status", "pausado"),
+    supabase.from("processos").select("id,dono_id").eq("status", "ativo").not("dono_id", "is", null),
   ]);
+  const donoDe = new Map(((donosData ?? []) as { id: string; dono_id: string }[]).map((d) => [d.id, d.dono_id]));
   const { data: outrosData } = await outrosP;
   const outros = (outrosData ?? []) as Pick<Processo, "id" | "codigo" | "cliente" | "contato" | "plano" | "status" | "concluido_em" | "created_at">[];
   const nBusca = (st: string) => outros.filter((o) => o.status === st && (!sp.plano || o.plano === sp.plano)).length;
@@ -47,6 +49,7 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
   const filtrados = todos.filter((e) => {
     if (q && !`${e.cliente} ${e.contato ?? ""} ${e.codigo}`.toLowerCase().includes(q)) return false;
     if (sp.resp && !e.responsaveis.includes(sp.resp === "me" ? user.id : sp.resp)) return false;
+    if (sp.dono && donoDe.get(e.processo_id) !== (sp.dono === "me" ? user.id : sp.dono)) return false;
     if (sp.plano && e.plano !== sp.plano) return false;
     if (sp.cert && (sp.cert === "sim") !== e.certificacao) return false;
     if (sp.etapa && String(e.etapa_id) !== sp.etapa) return false;
@@ -68,7 +71,8 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
   };
 
   const filtros = [
-    { nome: "resp", rotulo: "Responsável", valor: sp.resp ?? "", opcoes: [{ valor: "me", rotulo: "Eu" }, ...perfis.map((p) => ({ valor: p.id, rotulo: p.nome ?? p.email ?? "" }))] },
+    { nome: "dono", rotulo: "Dono do projeto", valor: sp.dono ?? "", opcoes: [{ valor: "me", rotulo: "Eu" }, ...perfis.map((p) => ({ valor: p.id, rotulo: p.nome ?? p.email ?? "" }))] },
+    { nome: "resp", rotulo: "Responsável da etapa", valor: sp.resp ?? "", opcoes: [{ valor: "me", rotulo: "Eu" }, ...perfis.map((p) => ({ valor: p.id, rotulo: p.nome ?? p.email ?? "" }))] },
     { nome: "plano", rotulo: "Plano", valor: sp.plano ?? "", opcoes: ["Flex", "Full", "Premium", "Simulação", "Handover"].map((p) => ({ valor: p, rotulo: p })) },
     { nome: "cert", rotulo: "Certificação", valor: sp.cert ?? "", opcoes: [{ valor: "sim", rotulo: "Com certificação" }, { valor: "nao", rotulo: "Sem certificação" }] },
     { nome: "status", rotulo: "Status", valor: sp.status ?? "", opcoes: [
@@ -236,8 +240,8 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
         <div className="card overflow-hidden">
           {filtrados.length ? (
             <div className="scroll-x">
-              <table className="table-base min-w-[1100px]">
-                <thead><tr><th>Empresa</th><th>Plano</th><th>Etapa · situação</th><th>Responsável</th><th>Prazo</th><th>Checklist</th><th>Atualização</th></tr></thead>
+              <table className="table-base min-w-[1200px]">
+                <thead><tr><th>Empresa</th><th>Plano</th><th>Etapa · situação</th><th>Dono</th><th>Resp. da etapa</th><th>Prazo</th><th>Checklist</th><th>Atualização</th></tr></thead>
                 <tbody>
                   {filtrados.map((e) => (
                     <tr key={e.id}>
@@ -250,6 +254,7 @@ export default async function Processos({ searchParams }: { searchParams: SP }) 
                         <div className="text-ink"><span className="num text-subtle">{e.ordem}.</span> {nomeCurto(e.nome)}</div>
                         <div className="truncate text-[11px] text-muted">{motivo(e)}</div>
                       </td>
+                      <td>{donoDe.get(e.processo_id) ? <Responsavel ids={[donoDe.get(e.processo_id)!]} label={null} mapa={mapaPerfis} /> : <span className="text-xs text-subtle">—</span>}</td>
                       <td><Responsavel ids={e.responsaveis} label={e.responsaveis_label} mapa={mapaPerfis} /></td>
                       <td className="whitespace-nowrap">
                         <StatusBadge tipo={statusPrazo(e.dias_restantes, e.atrasada, e)} texto={prazoTexto(e.dias_restantes, e.atrasada, e)} />

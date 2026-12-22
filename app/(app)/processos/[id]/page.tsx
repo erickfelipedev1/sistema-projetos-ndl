@@ -31,7 +31,7 @@ import Anexos, { type GrupoAnexos } from "@/components/anexos/Anexos";
 import { podeEditarEtapa, podeMarcarItem, responsaveisDoItem } from "@/lib/permissoes";
 import { CircleStop, Lock, Pause, Play, RefreshCcw as Recotar } from "lucide-react";
 import {
-  alterarPrazo, alterarResponsaveis, salvarOrdem, avancarProcesso, cancelarProcesso, moverParaLixeira, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
+  alterarPrazo, alterarResponsaveis, definirDonoProjeto, salvarOrdem, avancarProcesso, cancelarProcesso, moverParaLixeira, comentar, definirSituacao, direcionarProjeto, editarProcesso, encerrarSemOrdem, pausarProcesso, recotarProcesso, retornarProcesso, enviarParaNLG, salvarSegmento,
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
@@ -356,9 +356,26 @@ export default async function DetalheProcesso({ params, searchParams }: { params
       )}
 
       {/* faixa-resumo */}
-      <section className="card grid grid-cols-2 divide-line md:grid-cols-4 md:divide-x">
+      <section className="card grid grid-cols-2 divide-line md:grid-cols-5 md:divide-x">
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted">Responsável atual</p>
+          <p className="text-[11px] font-medium text-muted">Dono do projeto</p>
+          <div className="mt-1.5">{p.dono_id ? <Responsavel ids={[p.dono_id]} label={null} mapa={mapaPerfis} tamanho={26} sub="conduz o processo todo" /> : <span className="text-[13px] text-muted">Não definido</span>}</div>
+          {podeProc && p.status !== "excluido" && (
+            <Modal rotulo={p.dono_id ? "Trocar dono" : "Definir dono"} titulo="Dono do projeto">
+              <form action={definirDonoProjeto} className="space-y-3">
+                <input type="hidden" name="processo_id" value={p.id} />
+                <p className="text-xs text-muted">O dono acompanha o processo do início ao fim. O responsável de cada etapa continua sendo definido na própria etapa.</p>
+                <select name="dono" defaultValue={p.dono_id ?? ""} className="input">
+                  <option value="">Sem dono</option>
+                  {perfis.map((pf) => <option key={pf.id} value={pf.id}>{pf.nome ?? pf.email}</option>)}
+                </select>
+                <div className="flex justify-end"><SubmitButton>Salvar</SubmitButton></div>
+              </form>
+            </Modal>
+          )}
+        </div>
+        <div className="px-4 py-3">
+          <p className="text-[11px] font-medium text-muted">Responsável da etapa</p>
           <div className="mt-1.5">{atual ? <Responsavel ids={atual.responsaveis} label={atual.responsaveis_label} mapa={mapaPerfis} tamanho={26} sub={atual.area} /> : <span className="text-muted">—</span>}</div>
         </div>
         <div className="px-4 py-3">

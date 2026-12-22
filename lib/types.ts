@@ -101,6 +101,8 @@ export type CotacaoNLG = {
 
 export type Processo = {
   id: string;
+  /** dono do projeto: quem conduz o processo inteiro (supabase/058) */
+  dono_id?: string | null;
   codigo: string;
   cliente: string;
   cliente_id: string;
@@ -272,6 +274,7 @@ export type Anexo = {
   created_at: string;
   evento_id?: number | null;
   processo_fornecedor_id?: string | null;
+  fornecedor_id?: string | null;
   visivel_cliente?: boolean;
   categoria?: string | null;
   compartilhado_em?: string | null;

@@ -9,7 +9,7 @@ import { compartilharAnexo, excluirAnexo, linkAnexo, registrarAnexo } from "@/ap
 import SubmitButton from "@/components/ui/SubmitButton";
 
 export type AnexoView = { id: string; nome: string; tamanho: number | null; autor: string | null; created_at: string; visivel_cliente?: boolean };
-export type Destino = { processo_id?: string | null; processo_etapa_id?: string | null; cliente_id?: string | null; processo_fornecedor_id?: string | null; visivel_cliente?: boolean; categoria?: string;
+export type Destino = { processo_id?: string | null; processo_etapa_id?: string | null; cliente_id?: string | null; fornecedor_id?: string | null; processo_fornecedor_id?: string | null; visivel_cliente?: boolean; categoria?: string;
   /** só aceita PDF (catálogos, documentos do cliente) */ somentePdf?: boolean };
 /** compartilhar: mostra o botão de liberar/retirar o arquivo do portal do cliente */
 export type GrupoAnexos = { chave: string; titulo: string; sub?: string; href?: string; destaque?: boolean; anexos: AnexoView[]; destino?: Destino; compartilhar?: boolean; vazio?: string;
@@ -82,7 +82,7 @@ export function useEnviar(destino: Destino) {
       for (const f of lista) {
         const pasta = destino.processo_id
           ? `${destino.processo_id}/${destino.processo_fornecedor_id ? `fornecedores/${destino.processo_fornecedor_id}` : destino.processo_etapa_id ?? "geral"}`
-          : `clientes/${destino.cliente_id}`;
+          : destino.fornecedor_id ? `fornecedores/${destino.fornecedor_id}` : `clientes/${destino.cliente_id}`;
         const caminho = `${pasta}/${crypto.randomUUID()}-${nomeSeguro(f.name)}`;
         const up = await supabase.storage.from("anexos").upload(caminho, f, { contentType: f.type || undefined, upsert: false });
         if (up.error) throw new Error(up.error.message);
@@ -90,6 +90,7 @@ export function useEnviar(destino: Destino) {
           processo_id: destino.processo_id ?? null,
           processo_etapa_id: destino.processo_etapa_id ?? null,
           cliente_id: destino.cliente_id ?? null,
+          ...(destino.fornecedor_id ? { fornecedor_id: destino.fornecedor_id } : {}),
           ...(destino.processo_fornecedor_id ? { processo_fornecedor_id: destino.processo_fornecedor_id } : {}),
           ...(destino.categoria ? { categoria: destino.categoria } : {}),
           ...(destino.visivel_cliente ? { visivel_cliente: true, compartilhado_em: new Date().toISOString() } : {}),

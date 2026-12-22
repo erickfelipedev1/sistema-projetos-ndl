@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { limparSeg, normSeg } from "@/lib/segmentos";
 
 function txt(fd: FormData, k: string) {
   const v = fd.get(k);
@@ -570,11 +571,16 @@ export async function salvarFornecedorProcesso(fd: FormData) {
   if (!dados.fabrica) falhou("Informe o nome da fábrica");
   // novo no cadastro geral de Fornecedores
   if (!fornecedorId && fd.get("salvar_cadastro") === "on") {
-    const { data: novo, error } = await supabase.from("fornecedores")
-      .insert({ nome: dados.fabrica, contato: dados.contato_nome, telefone: dados.telefone, email: dados.email, site: dados.site })
-      .select("id").single();
-    if (error) falhou(error.message);
-    fornecedorId = novo.id;
+    // já existe com esse nome? usa o do cadastro em vez de criar outro
+    const { data: igual } = await supabase.from("fornecedores").select("id").ilike("nome", escapaLike(dados.fabrica)).limit(1);
+    if (igual?.length) fornecedorId = igual[0].id;
+    else {
+      const { data: novo, error } = await supabase.from("fornecedores")
+        .insert({ nome: dados.fabrica, contato: dados.contato_nome, telefone: dados.telefone, email: dados.email, site: dados.site })
+        .select("id").single();
+      if (error) falhou(error.message);
+      fornecedorId = novo.id;
+    }
   }
   const { error } = id
     ? await supabase.from("processo_fornecedores").update({ ...dados, fornecedor_id: fornecedorId, updated_at: new Date().toISOString() }).eq("id", id).eq("processo_id", processoId)
@@ -702,6 +708,16 @@ export async function recotarProcesso(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
+/** dono do projeto (quem conduz o processo inteiro) — diferente do responsável de cada etapa */
+export async function definirDonoProjeto(fd: FormData) {
+  const supabase = await createClient();
+  const id = txt(fd, "processo_id");
+  const { error } = await supabase.rpc("definir_dono_projeto", { p_processo_id: id, p_dono: txt(fd, "dono") || null });
+  if (error) falhou(error.message);
+  revalidatePath(`/processos/${id}`);
+  revalidatePath("/processos");
+}
+
 // Distribuição: a coordenação escolhe UMA pessoa para conduzir o projeto
 // (na etapa Distribuição, isso conclui a etapa e abre o Projeto com ela)
 export async function direcionarProjeto(fd: FormData) {
@@ -744,12 +760,75 @@ export async function salvarSegmento(fd: FormData) {
 // ---------------------------------------------------------------------
 // Fornecedores
 // ---------------------------------------------------------------------
-export async function salvarFornecedor(fd: FormData) {
+export type EstadoForm = { erro?: string; ok?: boolean; valores?: Record<string, string> } | null;
+
+const escapaLike = (t: string) => t.replace(/[\\%_]/g, "\\$&");
+
+type SegmentoBruto = { id?: number | null; nome?: string };
+
+/** devolve os segmentos escolhidos; os que não existem (comparando sem acento/maiúscula) são criados, sem duplicar */
+async function resolverSegmentos(supabase: Awaited<ReturnType<typeof createClient>>, brutos: SegmentoBruto[]) {
+  const todos: { id: number; nome: string }[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data } = await supabase.from("segmentos").select("id,nome").order("id").range(de, de + 999);
+    todos.push(...((data ?? []) as { id: number; nome: string }[]));
+    if (!data || data.length < 1000) break;
+  }
+  const porChave = new Map(todos.map((s) => [normSeg(s.nome), s]));
+  const porId = new Map(todos.map((s) => [s.id, s]));
+  const saida = new Map<number, { id: number; nome: string }>();
+  const naoResolvidos: string[] = [];
+  for (const b of brutos.slice(0, 60)) {
+    const nome = limparSeg(String(b?.nome ?? ""));
+    let s = typeof b?.id === "number" ? porId.get(b.id) : undefined;
+    if (!s && nome) s = porChave.get(normSeg(nome));
+    if (!s && nome.length >= 2) {
+      const { data: novo, error } = await supabase.from("segmentos").insert({ nome }).select("id,nome").single();
+      if (error) {
+        // criado por outra pessoa ao mesmo tempo: busca o que já existe
+        const { data: ja } = await supabase.from("segmentos").select("id,nome").ilike("nome", escapaLike(nome)).limit(1);
+        s = (ja ?? [])[0] as { id: number; nome: string } | undefined;
+      } else s = novo as { id: number; nome: string };
+      if (s) porChave.set(normSeg(s.nome), s);
+    }
+    if (s) saida.set(s.id, s);
+    else if (nome) naoResolvidos.push(nome);
+  }
+  return { segmentos: [...saida.values()], naoResolvidos };
+}
+
+export async function salvarFornecedor(_anterior: EstadoForm, fd: FormData): Promise<EstadoForm> {
   const supabase = await createClient();
   const id = txt(fd, "id");
+  const nome = txt(fd, "nome");
+  // devolve o que foi digitado junto com o erro, para o formulário não perder os campos
+  const valores = Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+  const erro = (mensagem: string): EstadoForm => ({ erro: mensagem, valores });
+  if (!nome) return erro("Informe o nome do fornecedor");
+
+  // nome repetido (sem diferença de maiúscula); só confere quando o nome mudou, para não travar quem já era duplicado
+  const { data: atual } = id ? await supabase.from("fornecedores").select("nome,produto").eq("id", id).maybeSingle() : { data: null };
+  if (!atual || atual.nome.trim().toLowerCase() !== nome.toLowerCase()) {
+    let consulta = supabase.from("fornecedores").select("id,nome").ilike("nome", escapaLike(nome)).limit(1);
+    if (id) consulta = consulta.neq("id", id);
+    const { data: igual } = await consulta;
+    if (igual?.length) return erro(`Já existe um fornecedor com este nome: ${igual[0].nome}`);
+  }
+
+  let brutos: SegmentoBruto[] = [];
+  try { const j = JSON.parse(txt(fd, "segmentos") || "[]"); if (Array.isArray(j)) brutos = j; } catch { /* campo vazio */ }
+  const { segmentos, naoResolvidos } = await resolverSegmentos(supabase, brutos);
+  if (naoResolvidos.length) return erro(`Não foi possível salvar o segmento: ${naoResolvidos.join(", ")}. Tente de novo.`);
+
+  // sem nenhum segmento ligado ainda, mas com "produto" em texto: não apaga o texto antigo
+  let produto: string | null = segmentos.map((s) => s.nome).join(", ") || null;
+  if (id && !segmentos.length && atual?.produto) {
+    const { count } = await supabase.from("fornecedor_segmentos").select("segmento_id", { count: "exact", head: true }).eq("fornecedor_id", id);
+    if (!count) produto = atual.produto;
+  }
+
   const dados = {
-    nome: txt(fd, "nome"),
-    produto: txt(fd, "produto") || null,
+    nome, produto,
     contato: txt(fd, "contato") || null,
     origem: txt(fd, "origem") || null,
     telefone: txt(fd, "telefone") || null,
@@ -758,15 +837,26 @@ export async function salvarFornecedor(fd: FormData) {
     avaliacao: txt(fd, "avaliacao") ? Number(txt(fd, "avaliacao")) : null,
     observacoes: txt(fd, "observacoes") || null,
   };
-  if (!dados.nome) falhou("Informe o nome do fornecedor");
+  let fornecedorId = id;
   if (id) {
     const { error } = await supabase.from("fornecedores").update(dados).eq("id", id);
-    if (error) falhou(error.message);
+    if (error) return erro(error.message);
   } else {
-    const { error } = await supabase.from("fornecedores").insert(dados);
-    if (error) falhou(error.message);
+    const { data: novo, error } = await supabase.from("fornecedores").insert(dados).select("id").single();
+    if (error) return erro(error.message);
+    fornecedorId = novo.id;
   }
+  // primeiro entram os novos, depois saem os que foram tirados (nunca fica sem nenhum se algo falhar no meio)
+  if (segmentos.length) {
+    const { error: e2 } = await supabase.from("fornecedor_segmentos")
+      .upsert(segmentos.map((s) => ({ fornecedor_id: fornecedorId, segmento_id: s.id })), { onConflict: "fornecedor_id,segmento_id", ignoreDuplicates: true });
+    if (e2) return erro(e2.message);
+  }
+  const remover = supabase.from("fornecedor_segmentos").delete().eq("fornecedor_id", fornecedorId);
+  const { error: e1 } = segmentos.length ? await remover.not("segmento_id", "in", `(${segmentos.map((s) => s.id).join(",")})`) : await remover;
+  if (e1) return erro(e1.message);
   revalidatePath("/fornecedores");
+  return { ok: true };
 }
 
 export type FornecedorImport = {
@@ -825,14 +915,21 @@ export async function importarFornecedores(itens: FornecedorImport[]): Promise<{
       return { ok: false, erro: `${error.message}${i > 0 ? ` (${i} já foram importados)` : ""}` };
     }
   }
+  // liga os novos aos segmentos (cria os que faltam); se a SQL 059 ainda não rodou, segue sem isso
+  await supabase.rpc("sincronizar_segmentos_do_produto");
   revalidatePath("/fornecedores");
   return { ok: true, importados: novos.length, jaExistiam };
 }
 
 export async function excluirFornecedor(fd: FormData) {
   const supabase = await createClient();
-  const { error } = await supabase.from("fornecedores").delete().eq("id", txt(fd, "id"));
+  const id = txt(fd, "id");
+  // catálogos do fornecedor: apaga os arquivos do armazenamento junto (as linhas saem em cascata)
+  const { data: arqs } = await supabase.from("anexos").select("caminho").eq("fornecedor_id", id);
+  const caminhos = ((arqs ?? []) as { caminho: string }[]).map((a) => a.caminho);
+  const { error } = await supabase.from("fornecedores").delete().eq("id", id);
   if (error) falhou(error.message);
+  if (caminhos.length) await supabase.storage.from("anexos").remove(caminhos);
   revalidatePath("/fornecedores");
 }
 
