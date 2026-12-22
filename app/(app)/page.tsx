@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { base, previsaoChegada, media, duracaoUteis, agruparPor, fmt1, type EtapaMin } from "@/lib/dados";
 import type { EtapaAtual } from "@/lib/types";
 import { dataBR, metaCurta } from "@/lib/format";
@@ -10,7 +10,7 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { Responsavel } from "@/components/ui/Avatar";
 import EmptyState from "@/components/ui/EmptyState";
 import ActivityTimeline from "@/components/ui/ActivityTimeline";
-import FluxoProcessos, { type EtapaFluxo, type ResumoFluxo } from "@/components/painel/FluxoProcessos";
+import FluxoProcessos, { type EtapaFluxo } from "@/components/painel/FluxoProcessos";
 import BottleneckChart, { type LinhaGargalo } from "@/components/painel/BottleneckChart";
 
 export const dynamic = "force-dynamic";
@@ -48,14 +48,16 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     (!p.concluido_em || new Date(p.concluido_em).getTime() > t30)).length;
   const variacaoAtivos = ativos30 > 0 ? Math.round(((atuais.length - ativos30) / ativos30) * 100) : null;
 
+  const aguardandoCliente = atuais.filter((e) => e.aguardando_cliente).length;
+
+  // tempo médio por processo (criação → conclusão, dias úteis), no período escolhido × período anterior
   const concluidos = processos.filter((p) => p.status === "concluido" && p.concluido_em);
   const dur = (p: (typeof concluidos)[number]) => duracaoUteis(p.created_at, p.concluido_em, feriados) ?? 0;
-  const t45 = Date.now() - 45 * 86400000, t90 = Date.now() - 90 * 86400000;
-  const recentes = concluidos.filter((p) => new Date(p.concluido_em!).getTime() > t45).map(dur);
-  const anteriores = concluidos.filter((p) => { const t = new Date(p.concluido_em!).getTime(); return t <= t45 && t > t90; }).map(dur);
-  const tempoMedio = media(concluidos.map(dur));
-  const tmRec = media(recentes), tmAnt = media(anteriores);
-
+  const inicioAnterior = inicioPeriodo - Number(periodo) * 86400000;
+  const concluidosPeriodo = concluidos.filter((p) => new Date(p.concluido_em!).getTime() >= inicioPeriodo);
+  const concluidosAnterior = concluidos.filter((p) => { const t = new Date(p.concluido_em!).getTime(); return t >= inicioAnterior && t < inicioPeriodo; });
+  const tempoMedio = media(concluidosPeriodo.map(dur));
+  const tmAnterior = media(concluidosAnterior.map(dur));
 
   // ---------- fluxo + gargalos ----------
   const hist = (histData ?? []) as { etapa_id: number | null; iniciado_em: string | null; concluido_em: string | null; prazo_dias_uteis: number | null; tipo: string }[];
@@ -75,17 +77,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
       passagens: h.length,
     };
   });
-  const concluidosPeriodo = concluidos.filter((p) => new Date(p.concluido_em!).getTime() >= inicioPeriodo);
-  const resumo: ResumoFluxo = {
-    atrasado: atrasados.length,
-    aguardando: atuais.filter((a) => !a.atrasada && a.aguardando_cliente).length,
-    atencao: atuais.filter((a) => !a.atrasada && !a.aguardando_cliente && !a.aguardando_nlg && a.dias_restantes !== null && a.dias_restantes <= 1).length,
-    noPrazo: atuais.filter((a) => !a.atrasada && !a.aguardando_cliente && (a.dias_restantes === null || a.dias_restantes > 1)).length,
-    total: atuais.length,
-    tempoMedio: media(concluidosPeriodo.map(dur)),
-    concluidos: concluidosPeriodo.length,
-    metaFluxo: ativas.filter((e) => e.tipo === "tarefa").reduce((s, e) => s + (e.prazo_full ?? e.prazo_dias_uteis ?? 0), 0),
-  };
+  const metaFluxo = ativas.filter((e) => e.tipo === "tarefa").reduce((t, e) => t + (e.prazo_full ?? e.prazo_dias_uteis ?? 0), 0);
   const gargalos: LinhaGargalo[] = fluxo
     .filter((f) => f.tipo === "tarefa" && f.mediaReal !== null && f.meta)
     .map((f) => ({ id: f.id, nome: f.nome, realizado: f.mediaReal!, planejado: f.meta!, amostra: (histPorEtapa.get(f.id) ?? []).length }));
@@ -106,11 +98,14 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
   }));
 
 
+  const periodoTxt = periodo === "180" ? "últimos 6 meses" : `últimos ${periodo} dias`;
+  const maisCritico = maiorAtraso[0];
+
   return (
     <div className="space-y-5">
       <PageHeader titulo="Visão geral" subtitulo="Acompanhe o andamento dos processos e identifique gargalos." />
 
-      {/* KPIs */}
+      {/* Números do dia: todos clicáveis, cada situação aparece só aqui */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" aria-label="Indicadores">
         <KpiCard rotulo="Processos ativos" valor={atuais.length} href="/processos"
           tendencia={variacaoAtivos !== null ? { texto: `${variacaoAtivos > 0 ? "+" : ""}${variacaoAtivos}%`, direcao: variacaoAtivos > 0 ? "sobe" : variacaoAtivos < 0 ? "desce" : "igual", bom: true } : null}
@@ -120,47 +115,85 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
         <KpiCard rotulo="Vencem hoje" valor={venceHoje.length} tom={venceHoje.length ? "warn" : "neutro"} href="/processos?status=hoje"
           contexto="etapas com prazo hoje" />
         <KpiCard rotulo="Vencem amanhã" valor={venceAmanha.length} href="/processos?status=amanha" contexto="próximo dia útil" />
-        <KpiCard rotulo="Tempo médio" valor={fmt1(tempoMedio)} unidade={tempoMedio !== null ? "d.u." : undefined}
-          tendencia={tmRec !== null && tmAnt !== null ? { texto: `${tmRec <= tmAnt ? "" : "+"}${fmt1(tmRec - tmAnt)} d.u.`, direcao: tmRec > tmAnt ? "sobe" : tmRec < tmAnt ? "desce" : "igual", bom: tmRec <= tmAnt } : null}
-          contexto={concluidos.length ? `por processo · ${concluidos.length} concluído${concluidos.length > 1 ? "s" : ""}${tmRec !== null && tmAnt !== null ? " · últimos 45 dias" : ""}` : "nenhum processo concluído ainda"} />
+        <KpiCard rotulo="Aguardando cliente" valor={aguardandoCliente} href="/processos?status=aguardando" contexto="dependem de resposta" />
       </section>
 
-      {/* Fluxo */}
-      <FluxoProcessos etapas={fluxo} resumo={resumo} periodo={periodo} />
+      {/* Fluxo por etapa */}
+      <FluxoProcessos etapas={fluxo} periodo={periodo} />
 
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
-        {/* Gargalos */}
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Análise de gargalos</h2>
-              <p className="card-sub">Tempo médio realizado × prazo, por etapa ({periodo === "180" ? "últimos 6 meses" : `últimos ${periodo} dias`})</p>
+      {/* Duas colunas de meia tela: esquerda = tempos; direita = leitura e atividades */}
+      <div className="grid gap-5 xl:grid-cols-2">
+        <div className="space-y-5">
+          {/* Tempo médio, separado dos demais números */}
+          <section className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Tempo médio</h2>
+                <p className="card-sub">Do início à conclusão do processo, em dias úteis ({periodoTxt})</p>
+              </div>
+              <Link href="/processos?visao=concluido" className="btn-quiet h-7 text-xs">Ver concluídos <ArrowRight size={13} /></Link>
             </div>
-          </div>
-          <div className="px-4 pt-4 pb-3">
-            {acima.length > 0 && (
-              <p className="mb-3 rounded-md bg-sunken px-3 py-2 text-xs text-muted">
-                <strong className="font-semibold text-ink">{nomeCurto(acima[0].nome)}</strong> é o maior gargalo:
-                leva em média <strong className="num text-bad-ink">{fmt1(acima[0].realizado)} d.u.</strong> para um prazo de {fmt1(acima[0].planejado)}.
-                {acima.length > 1 && <> Também acima do prazo: {acima.slice(1, 4).map((a) => nomeCurto(a.nome)).join(", ")}.</>}
-              </p>
-            )}
-            <BottleneckChart linhas={gargalos} />
-          </div>
-        </section>
+            <div className="grid grid-cols-2 gap-3 px-4 py-4">
+              <KpiCard rotulo="Por processo" valor={fmt1(tempoMedio)} unidade={tempoMedio !== null ? "d.u." : undefined} href="/processos?visao=concluido"
+                tendencia={tempoMedio !== null && tmAnterior !== null ? { texto: `${tempoMedio <= tmAnterior ? "" : "+"}${fmt1(tempoMedio - tmAnterior)} d.u.`, direcao: tempoMedio > tmAnterior ? "sobe" : tempoMedio < tmAnterior ? "desce" : "igual", bom: tempoMedio <= tmAnterior } : null}
+                contexto={concluidosPeriodo.length ? `${concluidosPeriodo.length} concluído${concluidosPeriodo.length > 1 ? "s" : ""}${tmAnterior !== null ? " · vs. período anterior" : ""}` : "nenhum concluído no período"} />
+              <KpiCard rotulo="Meta do fluxo" valor={metaFluxo} unidade="d.u." contexto="soma dos prazos das etapas"
+                tom={tempoMedio !== null && metaFluxo ? (tempoMedio > metaFluxo ? "bad" : "ok") : "neutro"} />
+            </div>
+            <p className="border-t border-line px-4 py-2.5 text-[12px] text-muted">O tempo médio de cada etapa está no cartão da própria etapa, acima.</p>
+          </section>
 
-        {/* Atividades */}
-        <section className="card">
-          <div className="card-header">
-            <h2 className="card-title">Atividades recentes</h2>
-          </div>
-          <div className="px-4 py-4">
-            {atividades.length ? <ActivityTimeline itens={atividades} /> : <EmptyState compacto titulo="Nenhuma atividade ainda" />}
-          </div>
-        </section>
+          {/* Gargalos */}
+          <section className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Análise de gargalos</h2>
+                <p className="card-sub">Tempo médio realizado × prazo, por etapa ({periodoTxt})</p>
+              </div>
+            </div>
+            <div className="px-4 pt-4 pb-3"><BottleneckChart linhas={gargalos} /></div>
+          </section>
+        </div>
+
+        <div className="space-y-5">
+          {/* Análise automática: único lugar com leitura em texto */}
+          <section className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title flex items-center gap-1.5"><Sparkles size={15} className="text-primary-2" /> Análise automática</h2>
+                <p className="card-sub">Leitura do painel, atualizada a cada visita</p>
+              </div>
+            </div>
+            <ul className="space-y-2.5 px-4 py-4 text-[13px] leading-relaxed text-muted">
+              {acima.length > 0 && (
+                <li><strong className="font-semibold text-ink">{nomeCurto(acima[0].nome)}</strong> é o maior gargalo: leva em média <strong className="num text-bad-ink">{fmt1(acima[0].realizado)} d.u.</strong> para um prazo de {fmt1(acima[0].planejado)}.
+                  {acima.length > 1 && <> Também acima do prazo: {acima.slice(1, 4).map((a) => nomeCurto(a.nome)).join(", ")}.</>}</li>
+              )}
+              {atrasados.length > 0 && maisCritico ? (
+                <li><strong className="num font-semibold text-ink">{atrasados.length}</strong> etapa{atrasados.length === 1 ? "" : "s"} fora do prazo. A mais crítica: <Link prefetch={false} href={`/processos/${maisCritico.processo_id}`} className="font-medium text-ink hover:text-primary-2">{maisCritico.cliente}</Link> em {nomeCurto(maisCritico.nome)}, {du(Math.abs(maisCritico.dias_restantes ?? 0))} de atraso.</li>
+              ) : <li>Nenhuma etapa fora do prazo agora.</li>}
+              {tempoMedio !== null && metaFluxo > 0 && (
+                <li>Os processos concluídos levaram em média <strong className="num font-semibold text-ink">{fmt1(tempoMedio)} d.u.</strong>, {tempoMedio > metaFluxo ? `acima` : `dentro`} da meta de {metaFluxo} d.u.</li>
+              )}
+              {venceHoje.length + venceAmanha.length > 0 && (
+                <li><strong className="num font-semibold text-ink">{venceHoje.length}</strong> etapa{venceHoje.length === 1 ? "" : "s"} vence{venceHoje.length === 1 ? "" : "m"} hoje e <strong className="num font-semibold text-ink">{venceAmanha.length}</strong> amanhã.</li>
+              )}
+            </ul>
+          </section>
+
+          {/* Atividades */}
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Atividades recentes</h2>
+            </div>
+            <div className="px-4 py-4">
+              {atividades.length ? <ActivityTimeline itens={atividades} /> : <EmptyState compacto titulo="Nenhuma atividade ainda" />}
+            </div>
+          </section>
+        </div>
       </div>
 
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         {/* Maior atraso */}
         <section className="card overflow-hidden">
           <div className="card-header">

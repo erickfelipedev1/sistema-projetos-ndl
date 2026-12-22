@@ -9,7 +9,8 @@ import { compartilharAnexo, excluirAnexo, linkAnexo, registrarAnexo } from "@/ap
 import SubmitButton from "@/components/ui/SubmitButton";
 
 export type AnexoView = { id: string; nome: string; tamanho: number | null; autor: string | null; created_at: string; visivel_cliente?: boolean };
-export type Destino = { processo_id?: string | null; processo_etapa_id?: string | null; cliente_id?: string | null; processo_fornecedor_id?: string | null; visivel_cliente?: boolean; categoria?: string };
+export type Destino = { processo_id?: string | null; processo_etapa_id?: string | null; cliente_id?: string | null; processo_fornecedor_id?: string | null; visivel_cliente?: boolean; categoria?: string;
+  /** só aceita PDF (catálogos, documentos do cliente) */ somentePdf?: boolean };
 /** compartilhar: mostra o botão de liberar/retirar o arquivo do portal do cliente */
 export type GrupoAnexos = { chave: string; titulo: string; sub?: string; href?: string; destaque?: boolean; anexos: AnexoView[]; destino?: Destino; compartilhar?: boolean; vazio?: string;
   /** pastas (etapas) para escolher onde o arquivo entra — usado no grupo do portal do cliente */
@@ -73,8 +74,8 @@ export function useEnviar(destino: Destino) {
     setErro(null);
     const grandes = lista.filter((f) => f.size > LIMITE_MB * 1024 * 1024);
     if (grandes.length) return setErro(`Arquivo acima de ${LIMITE_MB} MB: ${grandes.map((g) => g.name).join(", ")}`);
-    const naoPdf = destino.visivel_cliente ? lista.filter((f) => !ehPdf(f.name)) : [];
-    if (naoPdf.length) return setErro(`O portal do cliente aceita só PDF. Converta para PDF e anexe de novo: ${naoPdf.map((f) => f.name).join(", ")}`);
+    const naoPdf = destino.visivel_cliente || destino.somentePdf ? lista.filter((f) => !ehPdf(f.name)) : [];
+    if (naoPdf.length) return setErro(`${destino.visivel_cliente ? "O portal do cliente aceita só PDF" : "Esta área aceita só PDF"}. Converta para PDF e anexe de novo: ${naoPdf.map((f) => f.name).join(", ")}`);
     setEnviando(true);
     const supabase = createClient();
     try {
@@ -174,7 +175,7 @@ function Grupo({ g, autores }: { g: GrupoAnexos; autores: Record<string, string>
             <button type="button" className="btn-quiet h-7 text-xs" onClick={() => ref.current?.click()} disabled={enviando}>
               {enviando ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {enviando ? "Enviando…" : "Anexar"}
             </button>
-            <input ref={ref} type="file" multiple hidden accept={g.destino.visivel_cliente ? ".pdf,application/pdf" : undefined}
+            <input ref={ref} type="file" multiple hidden accept={g.destino.visivel_cliente || g.destino.somentePdf ? ".pdf,application/pdf" : undefined}
               onChange={(e) => { if (e.target.files) enviar(e.target.files); e.target.value = ""; }} />
           </span>
         )}

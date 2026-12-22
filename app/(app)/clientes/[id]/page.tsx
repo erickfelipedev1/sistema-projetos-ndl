@@ -7,6 +7,7 @@ import type { Anexo, Cliente, ClienteRadar, EtapaAtual, Processo } from "@/lib/t
 import RadarCliente from "@/components/clientes/RadarCliente";
 import { dataBR } from "@/lib/format";
 import { nomeCurto } from "@/lib/status";
+import ActivityTimeline from "@/components/ui/ActivityTimeline";
 import EmptyState from "@/components/ui/EmptyState";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { PlanoTag } from "@/components/processos/ProcessCard";
@@ -20,14 +21,16 @@ export const dynamic = "force-dynamic";
 
 export default async function ClienteDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, todosPerfis } = await base();
-  const [{ data: cli }, { data: procData }, { data: atuaisData }, { data: acessos }, { data: anexosData }, { data: radarData }] = await Promise.all([
+  const { supabase, todosPerfis, etapas, mapaPerfis } = await base();
+  const [{ data: cli }, { data: procData }, { data: atuaisData }, { data: acessos }, { data: anexosData }, { data: radarData }, { data: peData }, { data: evData }] = await Promise.all([
     supabase.from("clientes").select("*").eq("id", id).maybeSingle(),
     supabase.from("processos").select("*").eq("cliente_id", id).order("created_at", { ascending: false }),
     supabase.from("v_etapas_atuais").select("processo_id,ordem,nome,prazo_em,atrasada,dias_restantes"),
     supabase.from("profiles").select("id,nome,usuario,trocar_senha").eq("tipo", "cliente").eq("cliente_id", id).order("nome"),
     supabase.from("anexos").select("*").eq("cliente_id", id).order("created_at", { ascending: false }),
     supabase.from("cliente_radar").select("*").eq("cliente_id", id).maybeSingle(),
+    supabase.from("processo_etapas").select("id,processo_id,etapa_id,ordem,processos!inner(cliente_id)").eq("processos.cliente_id", id),
+    supabase.from("processo_eventos").select("id,tipo,texto,created_at,autor,processo_id,processos!inner(cliente_id,codigo)").eq("processos.cliente_id", id).order("created_at", { ascending: false }).limit(30),
   ]);
   if (!cli) notFound();
   const c = cli as Cliente;
@@ -38,14 +41,39 @@ export default async function ClienteDetalhe({ params }: { params: Promise<{ id:
   const h = await headers();
   const site = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
 
+  const nomeEtapa = new Map(etapas.map((e) => [e.id, e.nome]));
+  const etapaDoPe = new Map(((peData ?? []) as unknown as { id: string; etapa_id: number | null; ordem: number }[])
+    .map((pe) => [pe.id, { ordem: pe.ordem, nome: pe.etapa_id ? nomeCurto(nomeEtapa.get(pe.etapa_id) ?? "Etapa") : "Etapa" }]));
+
+  // arquivos de cada processo, em pastas por etapa (na ordem do fluxo)
+  const gruposProcesso: GrupoAnexos[] = processos.flatMap((p) => {
+    const doProcesso = anexos.filter((a) => a.processo_id === p.id);
+    const pastas = new Map<string, { ordem: number; titulo: string; lista: Anexo[] }>();
+    for (const a of doProcesso) {
+      const et = a.processo_etapa_id ? etapaDoPe.get(a.processo_etapa_id) : null;
+      const chave = a.processo_fornecedor_id ? "forn" : a.processo_etapa_id ?? "geral";
+      const ordem = a.processo_fornecedor_id ? 900 : et ? et.ordem : 999;
+      const titulo = a.processo_fornecedor_id ? "Fornecedores" : et ? `${et.ordem}. ${et.nome}` : "Geral";
+      if (!pastas.has(chave)) pastas.set(chave, { ordem, titulo, lista: [] });
+      pastas.get(chave)!.lista.push(a);
+    }
+    return [...pastas.entries()].sort((x, y) => x[1].ordem - y[1].ordem).map(([chave, g]) => ({
+      chave: `${p.id}-${chave}`, titulo: `${p.codigo} · ${g.titulo}`, href: `/processos/${p.id}?tab=documentos`,
+      sub: p.descricao ?? undefined, anexos: g.lista,
+    }));
+  });
   const grupos: GrupoAnexos[] = [
     { chave: "cliente", titulo: "Arquivos do cliente", sub: "Documentos da empresa, sem processo específico (contrato social, cadastro, procurações…)",
-      anexos: anexos.filter((a) => !a.processo_id && a.categoria !== "radar"), destino: { cliente_id: c.id }, destaque: true },
-    ...processos.map((p) => ({
-      chave: p.id, titulo: `${p.codigo}${p.descricao ? ` · ${p.descricao}` : ""}`, href: `/processos/${p.id}?tab=documentos`,
-      sub: "Arquivos do processo (todas as etapas)", anexos: anexos.filter((a) => a.processo_id === p.id),
-    })).filter((g) => g.anexos.length),
+      anexos: anexos.filter((a) => !a.processo_id && a.categoria !== "radar" && a.categoria !== "catalogo"), destino: { cliente_id: c.id }, destaque: true },
+    ...gruposProcesso,
   ];
+  const gruposCatalogo: GrupoAnexos[] = [
+    { chave: "catalogo", titulo: "Catálogos do cliente", sub: "Catálogos de produtos e fornecedores deste cliente (só PDF)",
+      anexos: anexos.filter((a) => !a.processo_id && a.categoria === "catalogo"), destino: { cliente_id: c.id, categoria: "catalogo", somentePdf: true }, destaque: true,
+      vazio: "Nenhum catálogo. Clique em Anexar e envie o PDF." },
+  ];
+  const linhaDoTempo = ((evData ?? []) as unknown as { id: number; tipo: string; texto: string; created_at: string; autor: string | null; processo_id: string; processos: { codigo: string } | null }[])
+    .map((e) => ({ id: e.id, tipo: e.tipo, texto: e.texto, created_at: e.created_at, autor: e.autor ? mapaPerfis.get(e.autor)?.nome ?? null : null, processo_id: e.processo_id, processo: e.processos?.codigo ?? null }));
   const ativos = processos.filter((p) => p.status === "ativo").length;
 
   return (
@@ -100,7 +128,17 @@ export default async function ClienteDetalhe({ params }: { params: Promise<{ id:
           <RadarCliente clienteId={c.id} radar={(radarData ?? null) as ClienteRadar | null} anexos={anexos.filter((a) => a.categoria === "radar")} autores={autores} />
 
           <section className="card">
-            <div className="card-header"><h2 className="card-title">Arquivos</h2><span className="text-xs text-muted">{anexos.length} arquivo{anexos.length === 1 ? "" : "s"}</span></div>
+            <div className="card-header"><h2 className="card-title">Linha do tempo</h2><span className="text-xs text-muted">últimos {linhaDoTempo.length} eventos, todos os processos</span></div>
+            <div className="p-4">{linhaDoTempo.length ? <ActivityTimeline itens={linhaDoTempo} /> : <EmptyState compacto titulo="Nada aconteceu ainda" />}</div>
+          </section>
+
+          <section className="card">
+            <div className="card-header"><h2 className="card-title">Catálogos</h2></div>
+            <div className="p-4"><Anexos grupos={gruposCatalogo} autores={autores} /></div>
+          </section>
+
+          <section className="card">
+            <div className="card-header"><h2 className="card-title">Arquivos</h2><span className="text-xs text-muted">{anexos.filter((a) => a.categoria !== "radar").length} arquivo{anexos.filter((a) => a.categoria !== "radar").length === 1 ? "" : "s"}</span></div>
             <div className="p-4"><Anexos grupos={grupos} autores={autores} /></div>
           </section>
         </div>
