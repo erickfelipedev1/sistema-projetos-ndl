@@ -112,14 +112,83 @@ export async function alterarResponsaveis(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function comentarProcesso(processoId: string, texto: string, mencionados: string[], topico: string | null = null, dados: Record<string, unknown> | null = null): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
+export async function comentarProcesso(processoId: string, texto: string, mencionados: string[], topico: string | null = null, dados: Record<string, unknown> | null = null): Promise<{ ok: true; id: number; aviso?: string } | { ok: false; erro: string }> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("comentar_processo_topico", {
     p_processo_id: processoId, p_texto: texto, p_mencionados: mencionados, p_topico: topico, p_dados: dados,
   });
   if (error) return { ok: false, erro: error.message };
   revalidatePath(`/processos/${processoId}`);
+  // comentário (texto) na pasta de um frete já pedido à NLG: segue para a conversa da cotação.
+  // Se falhar, o comentário fica salvo e a pasta mostra "Reenviar à NLG".
+  if (topico === "simulacao:frete_int" || topico === "simulacao:frete_rod") {
+    if (!dados) {
+      const nlg = await enviarMensagemNLG(Number(data)).catch((e) => ({ ok: false, erro: e instanceof Error ? e.message : "erro" }));
+      if (!nlg.ok) return { ok: true, id: Number(data), aviso: `Comentário salvo, mas não chegou à NLG: ${nlg.erro ?? "erro"}. Use "Reenviar à NLG" no comentário.` };
+    }
+  }
   return { ok: true, id: Number(data) };
+}
+
+// Envia um comentário da pasta do frete à conversa da cotação no NowTrace NLG. Só texto.
+// Sem cotação já enviada nessa pasta não há para onde mandar: devolve ok sem fazer nada.
+export async function enviarMensagemNLG(eventoId: number): Promise<{ ok: boolean; erro?: string }> {
+  const supabase = await createClient();
+  let cotacaoId: string | null = null;
+  // devolve o erro do registro: se o status não for gravado, o aviso de falha não aparece e o usuário precisa saber
+  const marcar = async (ok: boolean, erro: string | null): Promise<string | null> => {
+    if (!cotacaoId) return null;
+    const { error } = await supabase.rpc("registrar_envio_msg_nlg", { p_evento: eventoId, p_cotacao: cotacaoId, p_ok: ok, p_erro: erro });
+    return error ? `Não consegui registrar o envio: ${error.message}` : null;
+  };
+  try {
+    if (!Number.isInteger(eventoId)) return { ok: false, erro: "Comentário inválido" };
+    const { data: ev, error: eEv } = await supabase.from("processo_eventos").select("id,tipo,texto,topico,processo_id,autor,dados").eq("id", eventoId).maybeSingle();
+    if (eEv) return { ok: false, erro: `Não consegui ler o comentário: ${eEv.message}` };
+    if (!ev || ev.tipo !== "comentario" || !ev.autor || ev.dados) return { ok: false, erro: "Comentário não encontrado" };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || user.id !== ev.autor) return { ok: false, erro: "Só quem escreveu pode reenviar o comentário" };
+    const tipo = ev.topico === "simulacao:frete_int" ? "int" : ev.topico === "simulacao:frete_rod" ? "rod" : null;
+    if (!tipo) return { ok: false, erro: "Este comentário não é de uma pasta de frete" };
+
+    const { data: cot, error: eCot } = await supabase.from("cotacoes_nlg").select("id")
+      .eq("processo_id", ev.processo_id).eq("tipo", tipo).in("status", ["enviada", "respondida"])
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (eCot) return { ok: false, erro: `Não consegui consultar a cotação: ${eCot.message}` };
+    if (!cot) return { ok: true };
+    cotacaoId = cot.id as string;
+    if ((ev.texto ?? "").length > 4000) {
+      const erro = "Comentário com mais de 4000 caracteres: encurte para a NLG receber";
+      return { ok: false, erro: (await marcar(false, erro)) ?? erro };
+    }
+
+    const url = process.env.NLG_URL?.replace(/\/$/, "");
+    const chave = process.env.NLG_RECEBER_SECRET;
+    if (!url || !chave) { const erro = "Integração com a NLG não configurada"; await marcar(false, erro); return { ok: false, erro }; }
+
+    const { data: autor } = await supabase.from("profiles").select("nome").eq("id", ev.autor).maybeSingle();
+    let resp: Response;
+    try {
+      resp = await fetch(`${url}/api/cotacoes/mensagem`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${chave}` },
+        body: JSON.stringify({ origem_id: cotacaoId, msg_id: String(ev.id), autor: autor?.nome ?? "Route", texto: ev.texto }),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      const erro = "Sem resposta da NLG"; await marcar(false, erro); return { ok: false, erro };
+    }
+    const corpo = (await resp.json().catch(() => ({}))) as { erro?: string };
+    if (!resp.ok) { const erro = `A NLG recusou a mensagem: ${corpo.erro ?? resp.status}`; await marcar(false, erro); return { ok: false, erro }; }
+    const falhaRegistro = await marcar(true, null);
+    if (falhaRegistro) return { ok: false, erro: falhaRegistro };
+    revalidatePath(`/processos/${ev.processo_id}`);
+    return { ok: true };
+  } catch (e) {
+    const erro = e instanceof Error ? e.message : "Erro inesperado ao enviar à NLG";
+    await marcar(false, erro).catch(() => {});
+    return { ok: false, erro };
+  }
 }
 
 /** dados da ordem (Handover) — a RLS só deixa quem tem acesso ao Handover */

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
   // a resposta da NLG (servidor a servidor) autentica por Bearer na própria rota
-  if (request.nextUrl.pathname === "/api/cotacoes/resposta") return NextResponse.next();
+  if (request.nextUrl.pathname === "/api/cotacoes/resposta" || request.nextUrl.pathname === "/api/cotacoes/mensagem") return NextResponse.next();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

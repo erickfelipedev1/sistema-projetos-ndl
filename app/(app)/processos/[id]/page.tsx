@@ -166,11 +166,26 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   }
   const nomesPessoas = perfis.map((pf) => nomeExibicao(pf.nome ?? pf.email)).filter(Boolean);
   const pessoasMencao = perfis.filter((pf) => pf.id !== user.id).map((pf) => ({ id: pf.id, nome: nomeExibicao(pf.nome ?? pf.email) })).filter((x) => x.nome);
-  const comentariosView: ComentarioView[] = comentarios.map((c) => ({
+  // conversa com a NLG: comentários da pasta do frete que não chegaram à NLG (para reenviar)
+  const falhaNlg = new Set<number>();
+  const enviadoNlg = new Set<number>();
+  if (pasta.frete && comentarios.length) {
+    const { data: msgs } = await supabase.from("cotacao_msgs_nlg").select("evento_id,status").eq("sentido", "saida").in("evento_id", comentarios.map((c) => c.id));
+    for (const m of (msgs ?? []) as { evento_id: number; status: string }[]) (m.status === "erro" ? falhaNlg : enviadoNlg).add(m.evento_id);
+  }
+  const comentariosView: ComentarioView[] = comentarios.map((c) => {
+    const dadosEv = (c.dados ?? null) as { formulario?: string; autor_nome?: string; respondido_por?: string } | null;
+    const daNlg = dadosEv?.formulario === "mensagem_nlg" || dadosEv?.formulario === "resposta_nlg";
+    return {
     id: c.id, texto: c.texto, created_at: c.created_at, pedido: c.tipo === "solicitacao_frete",
-    autor: c.autor ? nomeExibicao(mapaPerfis.get(c.autor)?.nome ?? mapaPerfis.get(c.autor)?.email) || null : null,
+    nlg: daNlg,
+    falhaNlg: falhaNlg.has(c.id),
+    enviadoNlg: enviadoNlg.has(c.id),
+    autor: daNlg ? (dadosEv?.autor_nome ?? dadosEv?.respondido_por ?? "NLG")
+      : c.autor ? nomeExibicao(mapaPerfis.get(c.autor)?.nome ?? mapaPerfis.get(c.autor)?.email) || null : null,
     anexos: anexos.filter((a) => a.evento_id === c.id).map((a) => ({ id: a.id, nome: a.nome, tamanho: a.tamanho, tipo_mime: a.tipo_mime, url: urlsAnexos.get(a.caminho) ?? null })),
-  }));
+    };
+  });
   const anexosAtual = atual ? anexos.filter((a) => a.processo_etapa_id === atual.id) : [];
   const anexosSolicitacao = anexos.filter((a) => a.categoria === "solicitacao");
   // a aba Documentos saiu (arquivos vão nos comentários): só aparece se o processo tiver arquivos antigos soltos
@@ -710,7 +725,7 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                     )}
                     {(cotacoesPasta.length > 0 || (!!pasta.frete && pedidosSemCotacao.length > 0)) && <CotacaoStatus cotacoes={cotacoesPasta} pendentes={pasta.frete ? pedidosSemCotacao : []} hoje={hoje} />}
                     {pasta.frete && pasta.chave && <PedidoFrete processoId={p.id} tipo={pasta.frete} topico={pasta.chave} iniciais={iniciaisFrete} />}
-                    <ComentarForm key={pasta.chave ?? "geral"} processoId={p.id} pessoas={pessoasMencao} topico={pasta.chave} />
+                    <ComentarForm key={pasta.chave ?? "geral"} processoId={p.id} pessoas={pessoasMencao} topico={pasta.chave} paraNLG={!!pasta.frete && cotacoesPasta.some((c) => c.status === "enviada" || c.status === "respondida")} />
                     {comentariosView.length ? (
                       <ListaComentarios itens={comentariosView} nomesPessoas={nomesPessoas} />
                     ) : <EmptyState compacto titulo="Nada nesta pasta ainda" />}

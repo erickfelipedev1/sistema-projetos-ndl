@@ -9,7 +9,7 @@ import { enviarArquivosProcesso, LIMITE_MB, tamanhoTexto } from "@/components/an
 type Pessoa = { id: string; nome: string };
 
 /** campo de comentário com @menção (autocompletar) e anexos de fotos/documentos */
-export default function ComentarForm({ processoId, pessoas, topico = null }: { processoId: string; pessoas: Pessoa[]; topico?: string | null }) {
+export default function ComentarForm({ processoId, pessoas, topico = null, paraNLG = false }: { processoId: string; pessoas: Pessoa[]; topico?: string | null; paraNLG?: boolean }) {
   const router = useRouter();
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
@@ -60,7 +60,8 @@ export default function ComentarForm({ processoId, pessoas, topico = null }: { p
     if (!r.ok) { setEnviando(false); return setErro(r.erro); }
     const falhas = arquivos.length ? await enviarArquivosProcesso(processoId, arquivos, r.id) : [];
     setTexto(""); setMencionados([]); setArquivos([]); setEnviando(false);
-    if (falhas.length) setErro(`Comentário enviado, mas não foi possível anexar: ${falhas.join(", ")}.`);
+    const avisos = [r.aviso, falhas.length ? `Comentário enviado, mas não foi possível anexar: ${falhas.join(", ")}.` : null].filter(Boolean);
+    if (avisos.length) setErro(avisos.join(" "));
     router.refresh();
   }
 
@@ -126,6 +127,7 @@ export default function ComentarForm({ processoId, pessoas, topico = null }: { p
         </div>
         <button type="button" className="btn-primary" onClick={enviar} disabled={enviando}>{enviando ? (arquivos.length ? "Enviando…" : "Comentando…") : "Comentar"}</button>
       </div>
+      {paraNLG && <p className="text-[11.5px] text-muted">Os comentários desta pasta também chegam à NLG (Agenciamento/Transporte), que responde por aqui. Só o texto vai; arquivos ficam na Route.</p>}
       {erro && <p className="text-[13px] text-bad-ink">{erro}</p>}
     </div>
   );

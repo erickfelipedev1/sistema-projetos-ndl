@@ -1,10 +1,16 @@
 import { FileText } from "lucide-react";
+import ReenviarNLG from "@/components/processos/ReenviarNLG";
 import Avatar from "@/components/ui/Avatar";
 import { relativo } from "@/lib/status";
 import { bytesTexto } from "@/lib/format";
 
 export type ComentarioView = {
   id: number; texto: string; created_at: string; autor: string | null; pedido?: boolean;
+  /** mensagem escrita pela NLG (Agenciamento/Transporte) */
+  nlg?: boolean;
+  /** comentário da pasta do frete que não chegou à NLG */
+  falhaNlg?: boolean;
+  enviadoNlg?: boolean;
   anexos: { id: string; nome: string; tamanho: number | null; tipo_mime: string | null; url: string | null }[];
 };
 
@@ -27,8 +33,9 @@ export default function ListaComentarios({ itens, nomesPessoas }: { itens: Comen
         <li key={c.id} className="flex gap-3">
           <Avatar nome={c.autor} tamanho={28} />
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px]"><strong className="font-semibold text-ink">{c.autor ?? "Sistema"}</strong> <span className="text-muted">· {relativo(c.created_at)}</span>{c.pedido && <span className="chip ml-1.5 bg-primary-soft text-primary">Pedido de cotação</span>}</p>
+            <p className="text-[12.5px]"><strong className="font-semibold text-ink">{c.autor ?? "Sistema"}</strong> <span className="text-muted">· {relativo(c.created_at)}</span>{c.pedido && <span className="chip ml-1.5 bg-primary-soft text-primary">Pedido de cotação</span>}{c.nlg && <span className="chip ml-1.5 bg-sky-50 text-sky-800">NLG</span>}{c.enviadoNlg && <span className="ml-1.5 text-[11px] text-subtle">enviado à NLG</span>}</p>
             <p className="mt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap text-ink">{comMencoes(c.texto, nomesPessoas)}</p>
+            {c.falhaNlg && <ReenviarNLG eventoId={c.id} />}
             {c.anexos.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {c.anexos.map((a) => {
