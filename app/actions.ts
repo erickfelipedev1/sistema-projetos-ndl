@@ -1093,7 +1093,10 @@ export async function enviarParaNLG(fd: FormData) {
   redirect(volta);
 }
 
+const MAX_DOCS_NLG = 100; // arquivos do processo que acompanham um pedido de cotação (limite também na API da NLG)
+
 // Envia o pedido de frete (evento 'solicitacao_frete') ao NowTrace NLG, onde o Agenciamento/Transporte cota.
+// Vão junto os arquivos do pedido e toda a documentação do processo.
 // A resposta volta por HTTP em /api/cotacoes/resposta. Nunca lança: devolve { ok, erro }.
 export async function enviarCotacaoNLG(eventoId: number): Promise<{ ok: boolean; erro?: string }> {
   const supabase = await createClient();
@@ -1118,22 +1121,48 @@ export async function enviarCotacaoNLG(eventoId: number): Promise<{ ok: boolean;
 
     const { data: ev } = await supabase.from("processo_eventos").select("texto,dados,topico,processo_id,autor").eq("id", eventoId).maybeSingle();
     if (!ev) { const erro = "Pedido não encontrado"; await marcar(false, null, erro); return { ok: false, erro }; }
-    const [{ data: p }, { data: cot }, { data: autor }, { data: anexos }] = await Promise.all([
+    const [{ data: p }, { data: cot }, { data: autor }, { data: anexos }, { data: doProcesso, error: eDocs }] = await Promise.all([
       supabase.from("processos").select("id,codigo,cliente,plano").eq("id", ev.processo_id).maybeSingle(),
       supabase.from("cotacoes_nlg").select("prazo").eq("id", cotacaoId).maybeSingle(),
       ev.autor ? supabase.from("profiles").select("nome").eq("id", ev.autor).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from("anexos").select("nome,caminho,tipo_mime").eq("evento_id", eventoId).limit(10),
+      // toda a documentação do processo (do que o usuário pode ver) vai junto, menos o que a própria NLG já devolveu
+      supabase.from("anexos").select("nome,caminho,tipo_mime,evento_id,categoria").eq("processo_id", ev.processo_id).or("categoria.is.null,categoria.neq.cotacao_nlg").order("created_at").limit(400),
     ]);
     if (!p) { const erro = "Processo não encontrado"; await marcar(false, null, erro); return { ok: false, erro }; }
+    if (eDocs) { const erro = `Não consegui ler os arquivos do processo: ${eDocs.message}`; await marcar(false, null, erro); return { ok: false, erro }; }
+    const documentos = ((doProcesso ?? []) as { nome: string; caminho: string; tipo_mime: string | null; evento_id: number | null; categoria: string | null }[])
+      .filter((a) => a.evento_id !== eventoId && a.categoria !== "cotacao_nlg");
+    if ((doProcesso ?? []).length >= 400) { const erro = "O processo tem arquivos demais (400 ou mais) para enviar à NLG. Remova os desnecessários e envie de novo"; await marcar(false, null, erro); return { ok: false, erro }; }
+    if (documentos.length > MAX_DOCS_NLG) {
+      const erro = `O processo tem ${documentos.length} arquivos e a NLG recebe no máximo ${MAX_DOCS_NLG} por pedido. Remova os desnecessários e envie de novo`;
+      await marcar(false, null, erro); return { ok: false, erro };
+    }
 
     const { createAdminClient } = await import("@/lib/supabase/admin");
     const admin = createAdminClient();
-    const lista: { nome: string; tipo_mime: string | null; url: string }[] = [];
-    for (const a of (anexos ?? []) as { nome: string; caminho: string; tipo_mime: string | null }[]) {
-      const { data: s } = await admin.storage.from("anexos").createSignedUrl(a.caminho, 604800);
-      if (!s?.signedUrl) { const erro = `Não consegui gerar o link do anexo ${a.nome}`; await marcar(false, null, erro); return { ok: false, erro }; }
-      lista.push({ nome: a.nome, tipo_mime: a.tipo_mime, url: s.signedUrl });
+    type ArquivoNLG = { nome: string; tipo_mime: string | null; url: string };
+    const assinar = async (arqs: { nome: string; caminho: string; tipo_mime: string | null }[]): Promise<ArquivoNLG[] | string> => {
+      if (!arqs.length) return [];
+      const { data: s, error: eS } = await admin.storage.from("anexos").createSignedUrls(arqs.map((a) => a.caminho), 604800);
+      if (eS || !s) return `Não consegui gerar os links dos arquivos: ${eS?.message ?? "erro"}`;
+      const porCaminho = new Map(s.map((x) => [x.path, x.signedUrl]));
+      const saida: ArquivoNLG[] = [];
+      for (const a of arqs) {
+        const u = porCaminho.get(a.caminho);
+        if (!u) return `Não consegui gerar o link do arquivo ${a.nome}`;
+        saida.push({ nome: a.nome, tipo_mime: a.tipo_mime, url: u });
+      }
+      return saida;
+    };
+    const listaOuErro = await assinar((anexos ?? []) as { nome: string; caminho: string; tipo_mime: string | null }[]);
+    const docsOuErro = await assinar(documentos);
+    if (typeof listaOuErro === "string" || typeof docsOuErro === "string") {
+      const erro = typeof listaOuErro === "string" ? listaOuErro : (docsOuErro as string);
+      await marcar(false, null, erro); return { ok: false, erro };
     }
+    const lista = listaOuErro;
+    const listaDocs = docsOuErro;
 
     let resp: Response;
     try {
@@ -1149,18 +1178,27 @@ export async function enviarCotacaoNLG(eventoId: number): Promise<{ ok: boolean;
           texto: ev.texto,
           dados: ev.dados ?? {},
           anexos: lista,
+          documentos: listaDocs,
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(lista.length || listaDocs.length ? 100000 : 15000),
       });
     } catch {
-      const erro = "Sem resposta da NLG";
+      const erro = listaDocs.length || lista.length
+        ? "A NLG não respondeu a tempo. Ela pode ainda estar recebendo os arquivos: espere alguns minutos e use Enviar à NLG (não duplica)"
+        : "Sem resposta da NLG";
       await marcar(false, null, erro);
       return { ok: false, erro };
     }
-    const corpo = (await resp.json().catch(() => ({}))) as { id?: string; erro?: string };
+    const corpo = (await resp.json().catch(() => ({}))) as { id?: string; erro?: string; documentos_recebidos?: number };
     if (!resp.ok) {
       const erro = `A NLG recusou o pedido: ${corpo.erro ?? resp.status}`;
       await marcar(false, null, erro);
+      return { ok: false, erro };
+    }
+    // a NLG confirma quantos arquivos do processo guardou; uma versão antiga dela os ignoraria e ainda responderia ok
+    if (listaDocs.length && corpo.documentos_recebidos !== listaDocs.length) {
+      const erro = "A NLG não confirmou o recebimento da documentação do cliente. Tente enviar de novo em alguns minutos";
+      await marcar(false, corpo.id ?? null, erro);
       return { ok: false, erro };
     }
     await marcar(true, corpo.id ?? null, null);

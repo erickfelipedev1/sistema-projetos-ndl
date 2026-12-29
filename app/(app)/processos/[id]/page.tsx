@@ -36,7 +36,7 @@ import {
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // as ações desta página enviam arquivos à NLG (cotação de frete)
+export const maxDuration = 120; // as ações desta página enviam arquivos à NLG (pedido e conversa da cotação de frete)
 
 export default async function DetalheProcesso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; etapa?: string; erro?: string; pasta?: string }> }) {
   const { id } = await params;
