@@ -32,7 +32,7 @@ begin
   select * into co from public.cotacoes_nlg where id = p_cotacao;
   if ev.id is null or co.id is null or ev.processo_id <> co.processo_id then raise exception 'Mensagem não encontrada'; end if;
   if ev.tipo <> 'comentario' or ev.dados is not null or ev.autor is distinct from auth.uid()
-     or ev.topico is distinct from case co.tipo when 'int' then 'simulacao:frete_int' else 'simulacao:frete_rod' end then
+     or ev.topico is distinct from (case co.tipo when 'int' then 'simulacao:frete_int' else 'simulacao:frete_rod' end) then
     raise exception 'Este comentário não pode ser marcado como enviado à NLG';
   end if;
   if co.status not in ('enviada', 'respondida') then raise exception 'A cotação ainda não foi entregue à NLG'; end if;
