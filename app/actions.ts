@@ -112,25 +112,18 @@ export async function alterarResponsaveis(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function comentarProcesso(processoId: string, texto: string, mencionados: string[], topico: string | null = null, dados: Record<string, unknown> | null = null): Promise<{ ok: true; id: number; aviso?: string } | { ok: false; erro: string }> {
+export async function comentarProcesso(processoId: string, texto: string, mencionados: string[], topico: string | null = null, dados: Record<string, unknown> | null = null): Promise<{ ok: true; id: number } | { ok: false; erro: string }> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("comentar_processo_topico", {
     p_processo_id: processoId, p_texto: texto, p_mencionados: mencionados, p_topico: topico, p_dados: dados,
   });
   if (error) return { ok: false, erro: error.message };
   revalidatePath(`/processos/${processoId}`);
-  // comentário (texto) na pasta de um frete já pedido à NLG: segue para a conversa da cotação.
-  // Se falhar, o comentário fica salvo e a pasta mostra "Reenviar à NLG".
-  if (topico === "simulacao:frete_int" || topico === "simulacao:frete_rod") {
-    if (!dados) {
-      const nlg = await enviarMensagemNLG(Number(data)).catch((e) => ({ ok: false, erro: e instanceof Error ? e.message : "erro" }));
-      if (!nlg.ok) return { ok: true, id: Number(data), aviso: `Comentário salvo, mas não chegou à NLG: ${nlg.erro ?? "erro"}. Use "Reenviar à NLG" no comentário.` };
-    }
-  }
+  // o envio à NLG (comentário em pasta de frete) é feito pelo formulário depois que os arquivos sobem: enviarMensagemNLG
   return { ok: true, id: Number(data) };
 }
 
-// Envia um comentário da pasta do frete à conversa da cotação no NowTrace NLG. Só texto.
+// Envia um comentário da pasta do frete, com os arquivos já anexados a ele, à conversa da cotação no NowTrace NLG.
 // Sem cotação já enviada nessa pasta não há para onde mandar: devolve ok sem fazer nada.
 export async function enviarMensagemNLG(eventoId: number): Promise<{ ok: boolean; erro?: string }> {
   const supabase = await createClient();
@@ -166,20 +159,42 @@ export async function enviarMensagemNLG(eventoId: number): Promise<{ ok: boolean
     const chave = process.env.NLG_RECEBER_SECRET;
     if (!url || !chave) { const erro = "Integração com a NLG não configurada"; await marcar(false, erro); return { ok: false, erro }; }
 
-    const { data: autor } = await supabase.from("profiles").select("nome").eq("id", ev.autor).maybeSingle();
+    const [{ data: autor }, { data: arquivos, error: eArq }] = await Promise.all([
+      supabase.from("profiles").select("nome").eq("id", ev.autor).maybeSingle(),
+      supabase.from("anexos").select("nome,caminho,tipo_mime").eq("evento_id", ev.id).order("created_at").limit(11),
+    ]);
+    if (eArq) { const erro = `Não consegui ler os anexos: ${eArq.message}`; await marcar(false, erro); return { ok: false, erro }; }
+    if ((arquivos ?? []).length > 10) {
+      const erro = "Mais de 10 arquivos no mesmo comentário: a NLG recebe no máximo 10 por mensagem";
+      return { ok: false, erro: (await marcar(false, erro)) ?? erro };
+    }
+    // links de 7 dias do Storage da Route; a NLG baixa e guarda uma cópia
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const admin = createAdminClient();
+    const lista: { nome: string; tipo_mime: string | null; url: string }[] = [];
+    for (const a of (arquivos ?? []) as { nome: string; caminho: string; tipo_mime: string | null }[]) {
+      const { data: s } = await admin.storage.from("anexos").createSignedUrl(a.caminho, 604800);
+      if (!s?.signedUrl) { const erro = `Não consegui gerar o link do anexo ${a.nome}`; await marcar(false, erro); return { ok: false, erro }; }
+      lista.push({ nome: a.nome, tipo_mime: a.tipo_mime, url: s.signedUrl });
+    }
     let resp: Response;
     try {
       resp = await fetch(`${url}/api/cotacoes/mensagem`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${chave}` },
-        body: JSON.stringify({ origem_id: cotacaoId, msg_id: String(ev.id), autor: autor?.nome ?? "Route", texto: ev.texto }),
-        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ origem_id: cotacaoId, msg_id: String(ev.id), autor: autor?.nome ?? "Route", texto: ev.texto, anexos: lista }),
+        signal: AbortSignal.timeout(lista.length ? 50000 : 10000),
       });
     } catch {
       const erro = "Sem resposta da NLG"; await marcar(false, erro); return { ok: false, erro };
     }
-    const corpo = (await resp.json().catch(() => ({}))) as { erro?: string };
+    const corpo = (await resp.json().catch(() => ({}))) as { erro?: string; anexos_recebidos?: number };
     if (!resp.ok) { const erro = `A NLG recusou a mensagem: ${corpo.erro ?? resp.status}`; await marcar(false, erro); return { ok: false, erro }; }
+    // a NLG confirma quantos arquivos guardou; uma versão antiga dela ignoraria os arquivos e ainda responderia ok
+    if (lista.length && corpo.anexos_recebidos !== lista.length) {
+      const erro = "A NLG não confirmou o recebimento dos arquivos. Tente reenviar em alguns minutos";
+      await marcar(false, erro); return { ok: false, erro };
+    }
     const falhaRegistro = await marcar(true, null);
     if (falhaRegistro) return { ok: false, erro: falhaRegistro };
     revalidatePath(`/processos/${ev.processo_id}`);

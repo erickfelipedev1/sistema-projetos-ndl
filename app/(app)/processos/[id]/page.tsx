@@ -36,6 +36,7 @@ import {
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // as ações desta página enviam arquivos à NLG (cotação de frete)
 
 export default async function DetalheProcesso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; etapa?: string; erro?: string; pasta?: string }> }) {
   const { id } = await params;
@@ -172,6 +173,11 @@ export default async function DetalheProcesso({ params, searchParams }: { params
   if (pasta.frete && comentarios.length) {
     const { data: msgs } = await supabase.from("cotacao_msgs_nlg").select("evento_id,status").eq("sentido", "saida").in("evento_id", comentarios.map((c) => c.id));
     for (const m of (msgs ?? []) as { evento_id: number; status: string }[]) (m.status === "erro" ? falhaNlg : enviadoNlg).add(m.evento_id);
+    // comentário meu, de texto, que nem chegou a ser enviado (aba fechada durante o upload dos arquivos): também pode reenviar
+    if (cotacoesPasta.some((c) => c.status === "enviada" || c.status === "respondida")) {
+      const comRegistro = new Set((msgs ?? []).map((m) => (m as { evento_id: number }).evento_id));
+      for (const c of comentarios) if (c.tipo === "comentario" && !c.dados && c.autor === user.id && !comRegistro.has(c.id)) falhaNlg.add(c.id);
+    }
   }
   const comentariosView: ComentarioView[] = comentarios.map((c) => {
     const dadosEv = (c.dados ?? null) as { formulario?: string; autor_nome?: string; respondido_por?: string } | null;

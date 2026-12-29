@@ -47,48 +47,8 @@ end $$;
 revoke all on function public.registrar_envio_msg_nlg(bigint, uuid, boolean, text) from public, anon;
 grant execute on function public.registrar_envio_msg_nlg(bigint, uuid, boolean, text) to authenticated;
 
--- mensagem escrita pela NLG (só a API, com service role); idempotente por p_msg
-create or replace function public.registrar_msg_entrada_nlg(p_origem uuid, p_msg uuid, p_autor text, p_texto text)
-returns bigint language plpgsql security definer set search_path = public as $$
-declare
-  co public.cotacoes_nlg;
-  v_proc public.processos;
-  v_topico text;
-  v_ev bigint;
-  v_para uuid[];
-  v_nome text := left(coalesce(nullif(trim(p_autor), ''), 'NLG'), 120);
-begin
-  select * into co from public.cotacoes_nlg where id = p_origem for update;
-  if co.id is null then raise exception 'Cotação não encontrada'; end if;
-  select evento_id into v_ev from public.cotacao_msgs_nlg where nlg_msg_id = p_msg;
-  if v_ev is not null then return v_ev; end if;
-  if coalesce(trim(p_texto), '') = '' then raise exception 'Mensagem vazia'; end if;
-
-  select * into v_proc from public.processos where id = co.processo_id;
-  v_topico := case co.tipo when 'int' then 'simulacao:frete_int' else 'simulacao:frete_rod' end;
-
-  perform set_config('pc.rpc', 'on', true);
-  insert into public.processo_eventos (processo_id, tipo, texto, autor, topico, dados)
-  values (co.processo_id, 'comentario', left(trim(p_texto), 4000), null, v_topico,
-          jsonb_build_object('formulario', 'mensagem_nlg', 'cotacao_id', co.id, 'autor_nome', v_nome))
-  returning id into v_ev;
-  perform set_config('pc.rpc', 'off', true);
-
-  insert into public.cotacao_msgs_nlg (evento_id, cotacao_id, sentido, nlg_msg_id, status)
-  values (v_ev, co.id, 'entrada', p_msg, 'recebida');
-
-  -- avisa quem pediu e quem já comentou nesta pasta
-  select array_agg(distinct e.autor) into v_para
-    from public.processo_eventos e
-   where e.processo_id = co.processo_id and e.topico = v_topico and e.autor is not null;
-  perform public.pc_notificar(v_para, co.processo_id, 'mencao',
-    v_nome || ' (NLG) escreveu na cotação do frete ' || case co.tipo when 'int' then 'internacional' else 'rodoviário' end
-      || ' · ' || v_proc.codigo || ' · ' || v_proc.cliente || E'\n' || left(trim(p_texto), 300),
-    '/processos/' || co.processo_id || '?tab=comentarios&pasta=' || v_topico, v_topico);
-  return v_ev;
-end $$;
-revoke all on function public.registrar_msg_entrada_nlg(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function public.registrar_msg_entrada_nlg(uuid, uuid, text, text) to service_role;
+-- registrar_msg_entrada_nlg (mensagem escrita pela NLG) agora vive na 062, com anexos.
+-- NÃO recriar aqui: a versão de 4 argumentos conflitaria com a de 5 (chamada ambígua).
 
 -- conferência
 select 'tabela cotacao_msgs_nlg' as item, case when to_regclass('public.cotacao_msgs_nlg') is not null then 'ok' else 'faltando' end as valor

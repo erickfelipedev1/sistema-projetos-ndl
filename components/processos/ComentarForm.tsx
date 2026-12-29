@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Paperclip, X } from "lucide-react";
-import { comentarProcesso } from "@/app/actions";
+import { comentarProcesso, enviarMensagemNLG } from "@/app/actions";
 import { enviarArquivosProcesso, LIMITE_MB, tamanhoTexto } from "@/components/anexos/Anexos";
 
 type Pessoa = { id: string; nome: string };
@@ -52,6 +52,7 @@ export default function ComentarForm({ processoId, pessoas, topico = null, paraN
     if (!corpo) return setErro("Escreva um comentário ou anexe um arquivo");
     const grandes = arquivos.filter((f) => f.size > LIMITE_MB * 1024 * 1024);
     if (grandes.length) return setErro(`Arquivo acima de ${LIMITE_MB} MB: ${grandes.map((g) => g.name).join(", ")}`);
+    if (paraNLG && arquivos.length > 10) return setErro("A NLG recebe no máximo 10 arquivos por comentário. Remova alguns ou divida em dois comentários.");
     setErro(null);
     setEnviando(true);
     // só notifica quem continua citado no texto
@@ -59,8 +60,15 @@ export default function ComentarForm({ processoId, pessoas, topico = null, paraN
     const r = await comentarProcesso(processoId, corpo, ids, topico);
     if (!r.ok) { setEnviando(false); return setErro(r.erro); }
     const falhas = arquivos.length ? await enviarArquivosProcesso(processoId, arquivos, r.id) : [];
+    // pasta de frete: depois dos arquivos, o comentário segue para a conversa da cotação na NLG.
+    // Se falhar, ele fica salvo e a pasta mostra "Reenviar à NLG".
+    let avisoNLG: string | null = null;
+    if (topico === "simulacao:frete_int" || topico === "simulacao:frete_rod") {
+      const nlg = await enviarMensagemNLG(r.id).catch((e) => ({ ok: false, erro: e instanceof Error ? e.message : "erro" }));
+      if (!nlg.ok) avisoNLG = `Comentário salvo, mas não chegou à NLG: ${nlg.erro ?? "erro"}. Use "Reenviar à NLG" no comentário.`;
+    }
     setTexto(""); setMencionados([]); setArquivos([]); setEnviando(false);
-    const avisos = [r.aviso, falhas.length ? `Comentário enviado, mas não foi possível anexar: ${falhas.join(", ")}.` : null].filter(Boolean);
+    const avisos = [avisoNLG, falhas.length ? `Comentário enviado, mas não foi possível anexar: ${falhas.join(", ")}.` : null].filter(Boolean);
     if (avisos.length) setErro(avisos.join(" "));
     router.refresh();
   }
@@ -127,7 +135,7 @@ export default function ComentarForm({ processoId, pessoas, topico = null, paraN
         </div>
         <button type="button" className="btn-primary" onClick={enviar} disabled={enviando}>{enviando ? (arquivos.length ? "Enviando…" : "Comentando…") : "Comentar"}</button>
       </div>
-      {paraNLG && <p className="text-[11.5px] text-muted">Os comentários desta pasta também chegam à NLG (Agenciamento/Transporte), que responde por aqui. Só o texto vai; arquivos ficam na Route.</p>}
+      {paraNLG && <p className="text-[11.5px] text-muted">Os comentários desta pasta também chegam à NLG (Agenciamento/Transporte), que responde por aqui. Os arquivos anexados vão junto (até 10 por comentário).</p>}
       {erro && <p className="text-[13px] text-bad-ink">{erro}</p>}
     </div>
   );
