@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, RotateCcw, XCircle, Pencil, RefreshCcw, Trash2 } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, Download, RotateCcw, XCircle, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { base, duracaoUteis } from "@/lib/dados";
 import type { Anexo, ChecklistItem, ClienteRadar, Evento, Processo, ProcessoEtapa, ProcessoFornecedor, Segmento, CotacaoNLG } from "@/lib/types";
 import { RADAR_STATUS, radarResumo } from "@/lib/radar";
@@ -721,6 +721,15 @@ export default async function DetalheProcesso({ params, searchParams }: { params
                       <p className="text-[13px] font-semibold text-ink">{pasta.grupo !== "Geral" ? `${pasta.grupo} · ` : ""}{pasta.rotulo}</p>
                       <p className="text-xs text-muted">{pasta.dica}{pasta.restrita ? (pasta.restrita === "handover" ? " Só quem tem acesso ao Handover, o Agenciamento e o Desembaraço veem esta pasta." : " Só quem tem acesso ao Pré-Embarque vê esta pasta.") : ""}</p>
                     </div>
+                    {pasta.chave === "simulacao:montagem" && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-sunken/50 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-semibold text-ink">Modelo da planilha de estimativa de custos</p>
+                          <p className="text-xs text-muted">Planilha-base (importação) para montar a simulação. Baixe, preencha só os campos em laranja claro e anexe abaixo.</p>
+                        </div>
+                        <a href="/api/modelos/estimativa" className="btn-ghost shrink-0"><Download size={14} /> Baixar modelo</a>
+                      </div>
+                    )}
                     {pasta.chave === "simulacao:montagem" && (
                       <Anexos autores={nomes} grupos={[{
                         chave: "planilha", titulo: "Planilha da simulação", destaque: true,
